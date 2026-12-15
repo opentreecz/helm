@@ -1,0 +1,32 @@
+suite: minecraft-proxy pvc
+templates:
+  - datadir-pvc.yaml
+release:
+  name: my-proxy
+  namespace: test-ns
+tests:
+  - it: disables dynamic provisioning with storageClass "-" without a conflicting annotation
+    set:
+      persistence.dataDir.enabled: true
+      persistence.storageClass: "-"
+    asserts:
+      - equal:
+          path: spec.storageClassName
+          value: ""
+      - notExists:
+          path: metadata.annotations
+
+  - it: renders user labels and annotations
+    set:
+      persistence.dataDir.enabled: true
+      persistence.labels:
+        foo: bar
+      persistence.annotations:
+        baz: qux
+    asserts:
+      - equal:
+          path: metadata.labels.foo
+          value: bar
+      - equal:
+          path: metadata.annotations.baz
+          value: qux

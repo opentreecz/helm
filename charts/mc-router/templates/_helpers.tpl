@@ -100,7 +100,7 @@ Helper function for mappings formatting
 */}}
 {{- define "mc-router.formatMappings" -}}
 {{- range . }}
-                {{ printf "%s=%s:%d" .externalHostname .host (.port | int) }}
+                {{ printf "%s=%s:%d" .externalHostname .host (.port | default 25565 | int) }}
 {{- end -}}
 {{- end }}
 

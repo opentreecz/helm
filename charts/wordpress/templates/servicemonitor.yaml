@@ -1,22 +1,22 @@
-{{- if .Values.metrics.wordpress.enabled }}
+{{- if and .Values.metrics.wordpress.enabled (dig "enabled" true .Values.metrics.wordpress.serviceMonitor) }}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: {{ include "metrics.wordpress.fullname" . }}
-  namespace: {{ .Release.Namespace }}
-{{ with .Values.metrics.wordpress.serviceMonitor.labels }}
+  namespace: {{ .Values.metrics.wordpress.serviceMonitor.namespace | default .Release.Namespace }}
+  {{- with .Values.metrics.wordpress.serviceMonitor.labels }}
   labels:
-  {{ toYaml | nindent 4 }}
-{{ end }}
-{{ if .Values.metrics.wordpress.serviceMonitor.annotations }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.metrics.wordpress.serviceMonitor.annotations }}
   annotations:
-{{ toYaml .Values.metrics.wordpress.serviceMonitor.annotations | nindent 4 }}
-{{ end }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   namespaceSelector:
     matchNames:
-    - {{ if .Values.metrics.wordpress.serviceMonitor.namespace }}{{ .Values.metrics.wordpress.serviceMonitor.namespace }}{{ else }}{{ .Release.Namespace }}{{ end }}
+    - {{ .Release.Namespace }}
   {{ if .Values.metrics.wordpress.serviceMonitor.selector }}
   selector:
     {{- toYaml .Values.metrics.wordpress.serviceMonitor.selector | nindent 6 }}
@@ -35,7 +35,7 @@ spec:
     path: {{ coalesce $.Values.metrics.wordpress.serviceMonitor.metricsPath $.Values.metrics.wordpress.serviceMonitor.path "/slymetrics/metrics" | quote }}
     bearerTokenSecret:
       name: {{ if $.Values.metrics.wordpress.serviceMonitor.existingSecret }}{{ $.Values.metrics.wordpress.serviceMonitor.existingSecret }}{{ else }}{{ include "metrics.wordpress.fullname" $ }}{{ end }}
-      key: {{ $.Values.metrics.wordpress.serviceMonitor.secretKey }}
+      key: {{ if $.Values.metrics.wordpress.serviceMonitor.existingSecret }}{{ $.Values.metrics.wordpress.serviceMonitor.secretKey | default "wordpress.metrics.token" }}{{ else }}wordpress.metrics.token{{ end }}
   {{- end }}
 {{- end }}
 
@@ -45,19 +45,19 @@ apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: {{ include "metrics.apache.fullname" . }}
-  namespace: {{ if .Values.metrics.apache.serviceMonitor.namespace }}{{ .Values.metrics.apache.serviceMonitor.namespace }}{{ else }}{{ .Release.Namespace }}{{ end }}
-{{ with .Values.metrics.apache.serviceMonitor.labels }}
+  namespace: {{ .Values.metrics.apache.serviceMonitor.namespace | default .Release.Namespace }}
+  {{- with .Values.metrics.apache.serviceMonitor.labels }}
   labels:
-  {{ toYaml | nindent 4 }}
-{{ end }}
-{{ if .Values.metrics.apache.serviceMonitor.annotations }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.metrics.apache.serviceMonitor.annotations }}
   annotations:
-{{ toYaml .Values.metrics.apache.serviceMonitor.annotations | nindent 4 }}
-{{ end }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   namespaceSelector:
     matchNames:
-    - {{ if .Values.metrics.apache.serviceMonitor.namespace }}{{ .Values.metrics.apache.serviceMonitor.namespace }}{{ else }}{{ .Release.Namespace }}{{ end }}
+    - {{ .Release.Namespace }}
   {{ if .Values.metrics.apache.serviceMonitor.selector }}
   selector:
     {{- toYaml .Values.metrics.apache.serviceMonitor.selector | nindent 6 }}

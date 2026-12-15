@@ -64,7 +64,12 @@ service:
   # Use NodePort if your cluster doesn't support LoadBalancer.
   type: LoadBalancer
   # externalTrafficPolicy: Local preserves the real client IP.
+  # Applied to LoadBalancer and NodePort services.
   externalTrafficPolicy: Local
+  # Optional fixed node ports (NodePort/LoadBalancer only); empty = auto-assigned.
+  nodePorts:
+    orPort: ""
+    ptPort: ""
   annotations: {}
 
 # ---------------------------------------------------------------------------

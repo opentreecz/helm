@@ -1,18 +1,23 @@
 # Values for chart-testing (ct) in a kind cluster.
 # wordpress.url is required by the values schema.
-# All optional subcharts (mariadb/memcached/redis/valkey) are disabled to
-# avoid needing OCI subchart downloads in the ct install step.
+# The MariaDB subchart is enabled so the init container can reach a real
+# database (the CI workflow runs `helm dependency update` before ct).
+# The optional cache subcharts (memcached/redis/valkey) stay disabled.
 
 wordpress:
   url: "http://wordpress.ci-test.local"
-  admin:
-    user: admin
+  init:
+    username: admin
     password: ci-test-password
     email: ci@example.org
 
-# Disable all optional subcharts for CI – no OCI registry access needed.
 mariadb:
-  enabled: false
+  enabled: true
+  auth:
+    database: wordpress
+    username: wordpress
+    password: ci-test
+    rootPassword: ci-test-root
 
 memcached:
   enabled: false
@@ -23,18 +28,11 @@ redis:
 valkey:
   enabled: false
 
-# Provide an external DB config so WordPress can start without mariadb.
-externalDatabase:
-  host: "localhost"
-  port: 3306
-  database: wordpress
-  user: wordpress
-  password: ci-test
-
 # Use ClusterIP – no cloud LoadBalancer in kind.
 service:
   type: ClusterIP
 
-# Disable persistence for CI.
-persistence:
-  enabled: false
+# The chart always creates a PVC (unless storage.existingClaim is set);
+# kind provides a default StorageClass.
+storage:
+  size: 1Gi

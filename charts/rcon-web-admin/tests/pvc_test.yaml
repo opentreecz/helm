@@ -1,0 +1,37 @@
+suite: rcon-web-admin db pvc
+templates:
+  - db-pvc.yaml
+release:
+  name: my-rcon
+  namespace: test-ns
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: uses persistence.accessModes string
+    set:
+      persistence.enabled: true
+      persistence.accessModes: ReadWriteMany
+    asserts:
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteMany]
+
+  - it: accepts persistence.accessModes as a list
+    set:
+      persistence.enabled: true
+      persistence.accessModes: [ReadWriteOncePod]
+    asserts:
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOncePod]
+
+  - it: is not rendered when an existing claim is used
+    set:
+      persistence.enabled: true
+      persistence.existingClaim: my-claim
+    asserts:
+      - hasDocuments:
+          count: 0

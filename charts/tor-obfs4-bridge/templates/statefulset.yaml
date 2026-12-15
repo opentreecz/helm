@@ -15,7 +15,8 @@ spec:
   selector:
     matchLabels:
       {{- include "tor-obfs4-bridge.selectorLabels" . | nindent 6 }}
-  # Recreate avoids two pods sharing the data directory during rolling updates.
+  # With a single replica, RollingUpdate terminates the old pod before the new
+  # one starts, so two pods never share the data directory.
   updateStrategy:
     type: RollingUpdate
   template:

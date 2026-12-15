@@ -2,7 +2,7 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: "{{ template "minecraft.fullname" . }}-rcon"
+  name: {{ printf "%s-rcon" (include "minecraft.fullname" . | trunc 58 | trimSuffix "-") | quote }}
   namespace: {{ .Release.Namespace }}
   annotations:
 {{ toYaml .Values.rconServiceAnnotations | indent 4 }}

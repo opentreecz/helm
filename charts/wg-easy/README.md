@@ -43,16 +43,19 @@ See [`values.yaml`](./values.yaml) for the full list of parameters.
 
 | Key | Type | Default | Description |
 | --- | ---- | ------- | ----------- |
-| `image.repository` | string | `ghcr.io/wg-easy/wg-easy` | Image repository |
-| `image.tag` | string | `""` (appVersion) | Image tag |
+| `image.registry` | string | `ghcr.io` | Image registry |
+| `image.repository` | string | `wg-easy/wg-easy` | Image repository |
+| `image.tag` | string | pinned digest (falls back to appVersion when empty) | Image tag |
 | `image.pullPolicy` | string | `IfNotPresent` | Pull policy |
 | `config.init.enabled` | bool | `true` | Enable unattended setup |
 | `config.init.host` | string | `vpn.example.com` | Host clients connect to |
 | `config.init.existingSecret` | string | `""` | Existing secret with `username`/`password` keys |
 | `config.init.dns` | string | `1.1.1.1,8.8.8.8` | DNS for WireGuard clients |
 | `config.init.ipv4_cidr` | string | `10.8.0.0/24` | IPv4 CIDR for WireGuard |
-| `persistence.enabled` | bool | `true` | Persist WireGuard config |
-| `persistence.size` | string | `100Mi` | PVC size |
+| `storage.existingClaim` | string | `""` | Use an existing PVC instead of creating one |
+| `storage.storageClass` | string | `""` | StorageClass for the created PVC |
+| `storage.size` | string | `100Mi` | PVC size |
+| `updateStrategy.type` | string | `RollingUpdate` | StatefulSet update strategy (`RollingUpdate` or `OnDelete`) |
 | `serviceAccount.create` | bool | `true` | Create a ServiceAccount |
 
 ## Testing

@@ -109,23 +109,25 @@ spec:
               value: {{ if .Values.wireguard.dns }}"{{ .Values.wireguard.dns }}"{{ else }}"auto"{{ end }}
             - name: TZ
               value: {{ if .Values.wireguard.timezone }}"{{ .Values.wireguard.timezone }}"{{ else }}"Etc/UTC"{{ end }}
-              {{- if .Values.wireguard.server.enabled }}
-            - name: ALLOWED_IPS
-              value: {{ if .Values.wireguard.allowedIPs }}"{{ .Values.wireguard.allowedIPs }}"{{ else }}"0.0.0.0/0"{{ end }}
-              {{- end }}
             {{- if .Values.wireguard.server.enabled }}
+            {{- with .Values.wireguard.allowedIPs }}
+            - name: ALLOWEDIPS
+              value: {{ . | quote }}
+            {{- end }}
             - name: SERVERURL
               value: {{ if .Values.wireguard.server.config.address }}"{{ .Values.wireguard.server.config.address }}"{{ else }}"auto"{{ end }}
             - name: SERVERPORT
-              value: "{{ .Values.wireguard.listenPort }}"
+              value: {{ .Values.wireguard.listenPort | default .Values.service.port | quote }}
             - name: INTERNAL_SUBNET
               value: {{ if .Values.wireguard.server.config.subnet }}"{{ .Values.wireguard.server.config.subnet }}"{{ else }}"10.13.13.0/24"{{ end }}
             - name: PEER_DNS
               value: {{ if .Values.wireguard.dns }}"{{ .Values.wireguard.dns }}"{{ else }}"auto"{{ end }}
             - name: PEERS
               value: {{ if .Values.wireguard.server.config.peers }}"{{ .Values.wireguard.server.config.peers }}"{{ else }}"1"{{ end }}
-            - name: KEEPALIVE_PEERS
-              value: {{ if .Values.wireguard.keepalivePeers }}"{{ .Values.wireguard.keepalivePeers }}"{{ else }}"all"{{ end }}
+            {{- with (.Values.wireguard.server.config.keepalivePeers | default .Values.wireguard.keepalivePeers) }}
+            - name: PERSISTENTKEEPALIVE_PEERS
+              value: {{ . | quote }}
+            {{- end }}
             - name: LOG_CONFS
               value:  {{ if .Values.wireguard.server.config.peerQR }}"{{ .Values.wireguard.server.config.peerQR }}"{{ else }}"false"{{ end }}
             {{- end }}
@@ -145,8 +147,9 @@ spec:
           {{- end }}
           {{- if .Values.wireguard.server.enabled }}
           ports:
+            # linuxserver/wireguard always listens on 51820 inside the container
             - name: wg-port
-              containerPort: {{ .Values.service.port }}
+              containerPort: 51820
               protocol: UDP
           {{- end }}
           {{- if .Values.customLivenessProbe }}

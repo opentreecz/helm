@@ -33,3 +33,63 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].image
           pattern: "custom-tag"
+
+  - it: sets spec.serviceName (required by the StatefulSet schema)
+    asserts:
+      - exists:
+          path: spec.serviceName
+
+  - it: does not render envFrom by default
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].envFrom
+
+  - it: renders envFrom only (not ports) for extraEnvVarsCM and extraEnvVarsSecret
+    set:
+      extraEnvVarsCM: my-cm
+      extraEnvVarsSecret: my-secret
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - configMapRef:
+                name: my-cm
+            - secretRef:
+                name: my-secret
+      - lengthEqual:
+          path: spec.template.spec.containers[0].ports
+          count: 2
+
+  - it: appends extraVolumes to the volumes list
+    set:
+      extraVolumes:
+        - name: extra
+          emptyDir: {}
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: extra
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: my-wg-easy
+            persistentVolumeClaim:
+              claimName: my-wg-easy
+
+  - it: accepts the StatefulSet OnDelete update strategy
+    set:
+      updateStrategy:
+        type: OnDelete
+    asserts:
+      - equal:
+          path: spec.updateStrategy.type
+          value: OnDelete
+
+  - it: rejects the Deployment-only Recreate update strategy
+    set:
+      updateStrategy:
+        type: Recreate
+    asserts:
+      - failedTemplate: {}

@@ -78,7 +78,7 @@ All security hardening is enabled out of the box:
 
 - Kubernetes 1.24+
 - Helm 3.8+
-- A LoadBalancer-capable cluster (or use `service.type=NodePort` with fixed `nodePort` values)
+- A LoadBalancer-capable cluster (or use `service.type=NodePort` with fixed `service.nodePorts.orPort` / `service.nodePorts.ptPort` values)
 - Two inbound TCP ports reachable from the internet (`config.orPort` and `config.ptPort`)
 
 ## Installing
@@ -176,7 +176,7 @@ Share this line with censored users or submit it to
 | `initImage.repository` | string | `busybox` | Image used by the `fix-volume-ownership` initContainer |
 | `initImage.tag` | string | `1.36` | busybox image tag |
 | `initImage.pullPolicy` | string | `IfNotPresent` | Pull policy for the initContainer image |
-| `imagePullSecrets` | list | `[]` | Image pull secret names |
+| `imagePullSecrets` | list | `[]` | Image pull secrets, e.g. `[{name: regcred}]` |
 | `config.orPort` | int | `2123` | OR port — must be open inbound from the internet |
 | `config.ptPort` | int | `2133` | obfs4 PT port — must be open inbound from the internet |
 | `config.email` | string | `""` | **Required.** Operator contact e-mail published in the relay descriptor |
@@ -189,7 +189,9 @@ Share this line with censored users or submit it to
 | `persistence.accessMode` | string | `ReadWriteOnce` | PVC access mode |
 | `persistence.existingClaim` | string | `""` | Use an existing PVC instead of creating one |
 | `service.type` | string | `LoadBalancer` | Kubernetes Service type |
-| `service.externalTrafficPolicy` | string | `Local` | Preserve real client source IP |
+| `service.externalTrafficPolicy` | string | `Local` | Preserve real client source IP (applied to `LoadBalancer` and `NodePort`) |
+| `service.nodePorts.orPort` | int | `""` | Fixed node port for the OR port (`NodePort`/`LoadBalancer`); empty = auto-assigned |
+| `service.nodePorts.ptPort` | int | `""` | Fixed node port for the PT port (`NodePort`/`LoadBalancer`); empty = auto-assigned |
 | `service.annotations` | object | `{}` | Extra annotations on the Service (e.g. cloud LB annotations) |
 | `replicaCount` | int | `1` | Must remain `1` — multiple replicas sharing one data dir are unsupported |
 | `podSecurityContext.runAsNonRoot` | bool | `true` | Enforce non-root |

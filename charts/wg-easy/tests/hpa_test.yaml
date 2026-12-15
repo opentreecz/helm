@@ -1,0 +1,24 @@
+suite: wg-easy hpa
+templates:
+  - hpa.yaml
+release:
+  name: my-wg-easy
+  namespace: test-ns
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: targets the StatefulSet
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - isKind:
+          of: HorizontalPodAutoscaler
+      - equal:
+          path: spec.scaleTargetRef
+          value:
+            apiVersion: apps/v1
+            kind: StatefulSet
+            name: my-wg-easy

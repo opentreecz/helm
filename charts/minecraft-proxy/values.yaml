@@ -2,11 +2,15 @@
 image:
   repository: itzg/bungeecord
   tag: latest
-  pullPolicy: IfNotPresent
+  pullPolicy: Always
 
 imagePullSecret: ""
 
 replicaCount: 1
+
+# Deployment strategy type (Recreate or RollingUpdate). Recreate is recommended
+# when persistence is enabled with a ReadWriteOnce volume.
+# strategyType: Recreate
 
 ## Configure resource requests and limits
 ## ref: http://kubernetes.io/docs/user-guide/compute-resources/
@@ -124,7 +128,7 @@ minecraftProxy:
   jvmOpts: ""
   # Options like -X that need to proceed general JVM options
   jvmXXOpts: ""
-  # DEPRECATED: use top-level rconServiceAnnotations instead
+  # DEPRECATED: use top-level serviceAnnotations instead
   serviceAnnotations: {}
   serviceType: ClusterIP
   ## Set the port used if the serviceType is NodePort
@@ -278,6 +282,12 @@ persistence:
     Size: 1Gi
 
 podAnnotations: {}
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
 
 deploymentAnnotations: {}
 

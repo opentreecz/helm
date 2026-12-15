@@ -1,3 +1,4 @@
+{{- if .Values.wireguard.server.enabled }}
 apiVersion: v1
 kind: Pod
 metadata:
@@ -20,3 +21,4 @@ spec:
           rc=$?;
           exit $rc
   restartPolicy: Never
+{{- end }}

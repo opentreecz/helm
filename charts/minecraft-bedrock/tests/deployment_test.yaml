@@ -31,3 +31,131 @@ tests:
     asserts:
       - isKind:
           of: StatefulSet
+
+  - it: uses a valid updateStrategy for a StatefulSet with the default strategyType
+    set:
+      workloadAsStatefulSet: true
+    asserts:
+      - equal:
+          path: spec.updateStrategy.type
+          value: RollingUpdate
+
+  - it: keeps an explicit StatefulSet strategyType
+    set:
+      workloadAsStatefulSet: true
+      strategyType: OnDelete
+    asserts:
+      - equal:
+          path: spec.updateStrategy.type
+          value: OnDelete
+
+  - it: does not render the workload when eula is boolean false
+    set:
+      minecraftServer.eula: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: does not render the workload when eula is lowercase "false"
+    set:
+      minecraftServer.eula: "false"
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: applies deploymentLabels and the deprecated deploymentLables alias
+    set:
+      deploymentLables:
+        legacy: "yes"
+    asserts:
+      - equal:
+          path: metadata.labels.legacy
+          value: "yes"
+
+  - it: applies deploymentLabels
+    set:
+      deploymentLabels:
+        foo: bar
+    asserts:
+      - equal:
+          path: metadata.labels.foo
+          value: bar
+
+  - it: runs the sleep loop with bash -c in restoreMode
+    set:
+      restoreMode: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - -c
+            - "while true; do sleep 30; done"
+
+  - it: renders numeric level seeds without exponent notation
+    set:
+      minecraftServer.levelSeed: 1234567890123
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LEVEL_SEED
+            value: "1234567890123"
+
+  - it: quotes a numeric SSH password
+    set:
+      minecraftServer.enableSSH: true
+      minecraftServer.passwordSSH: 12345
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RCON_PASSWORD
+            value: "12345"
+
+  - it: renders non-string extraPodSpec values as YAML
+    set:
+      extraPodSpec:
+        priorityClassName: my-pc
+        hostAliases:
+          - ip: 1.2.3.4
+            hostnames: [a.local]
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: my-pc
+      - equal:
+          path: spec.template.spec.hostAliases[0].ip
+          value: 1.2.3.4
+
+  - it: accepts sidecarContainers as a list
+    set:
+      sidecarContainers:
+        - name: side
+          image: busybox
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: side
+
+  - it: uses persistence accessModes and annotations in the StatefulSet volumeClaimTemplate
+    set:
+      workloadAsStatefulSet: true
+      persistence.annotations:
+        foo: bar
+      persistence.dataDir.enabled: true
+      persistence.dataDir.accessModes: [ReadWriteMany]
+    asserts:
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.accessModes
+          value: [ReadWriteMany]
+      - equal:
+          path: spec.volumeClaimTemplates[0].metadata.annotations
+          value:
+            foo: bar
+
+  - it: omits volumeClaimTemplates for a StatefulSet without persistence
+    set:
+      workloadAsStatefulSet: true
+    asserts:
+      - notExists:
+          path: spec.volumeClaimTemplates

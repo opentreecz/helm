@@ -1,0 +1,15 @@
+suite: minecraft-proxy notes
+templates:
+  - NOTES.txt
+release:
+  name: my-proxy
+  namespace: test-ns
+tests:
+  - it: uses the pod label and container port for ClusterIP port-forwarding
+    asserts:
+      - matchRegexRaw:
+          pattern: '-l "app=my-proxy-minecraft-proxy"'
+      - matchRegexRaw:
+          pattern: 'port-forward --namespace test-ns \$POD_NAME 25565:25577'
+      - matchRegexRaw:
+          pattern: '127\.0\.0\.1:25565"'

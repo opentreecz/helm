@@ -49,7 +49,7 @@ See [`values.yaml`](./values.yaml) for the full annotated parameter list.
 | `image.tag` | string | pinned digest | Image tag (SHA-pinned for reproducibility) |
 | `wireguard.server.enabled` | bool | `false` | Enable server mode |
 | `wireguard.server.storage.storageClass` | string | `""` | StorageClass for config PVC |
-| `wireguard.server.storage.size` | string | `100Mi` | PVC size |
+| `wireguard.server.storage.size` | string | `250Mi` | PVC size |
 | `wireguard.client.enabled` | bool | `false` | Enable client mode |
 | `service.type` | string | `NodePort` | Service type |
 | `service.port` | int | `51820` | WireGuard UDP port |

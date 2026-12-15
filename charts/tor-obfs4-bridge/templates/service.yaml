@@ -10,7 +10,7 @@ metadata:
   {{- end }}
 spec:
   type: {{ .Values.service.type }}
-  {{- if eq .Values.service.type "LoadBalancer" }}
+  {{- if or (eq .Values.service.type "LoadBalancer") (eq .Values.service.type "NodePort") }}
   externalTrafficPolicy: {{ .Values.service.externalTrafficPolicy | default "Local" }}
   {{- end }}
   ports:
@@ -18,9 +18,15 @@ spec:
       port: {{ .Values.config.orPort }}
       targetPort: orport
       protocol: TCP
+      {{- if and (ne .Values.service.type "ClusterIP") .Values.service.nodePorts.orPort }}
+      nodePort: {{ .Values.service.nodePorts.orPort }}
+      {{- end }}
     - name: ptport
       port: {{ .Values.config.ptPort }}
       targetPort: ptport
       protocol: TCP
+      {{- if and (ne .Values.service.type "ClusterIP") .Values.service.nodePorts.ptPort }}
+      nodePort: {{ .Values.service.nodePorts.ptPort }}
+      {{- end }}
   selector:
     {{- include "tor-obfs4-bridge.selectorLabels" . | nindent 4 }}

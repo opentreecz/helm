@@ -1,4 +1,4 @@
 # Values for chart-testing (ct) in a kind cluster.
 services:
-  default:
+  minecraft:
     type: ClusterIP

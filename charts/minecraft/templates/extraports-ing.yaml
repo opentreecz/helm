@@ -2,7 +2,8 @@
 {{- range .Values.minecraftServer.extraPorts }}
 {{- if default "" (.ingress).enabled }}
 {{- $servicePort := .service.port }}
-{{- $serviceName := printf "%s-%s" $minecraftFullname .name }}
+{{- $serviceName := printf "%s-%s" ($minecraftFullname | trunc (int (max 1 (sub 62 (len .name))))| trimSuffix "-") .name }}
+{{- $backendName := ternary $minecraftFullname $serviceName (default false (.service).embedded) }}
 ---
 apiVersion: {{ include "minecraft.ingress.apiVersion" $ }}
 kind: Ingress
@@ -46,11 +47,11 @@ spec:
         backend:
           {{- if eq (include "minecraft.ingress.apiVersion" $) "networking.k8s.io/v1" }}
           service:
-            name: {{ $serviceName }}
+            name: {{ $backendName }}
             port:
               number: {{ $servicePort }}
           {{- else }}
-          serviceName: {{ $serviceName }}
+          serviceName: {{ $backendName }}
           servicePort: {{ $servicePort }}
           {{- end }}
   {{- end }}

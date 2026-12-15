@@ -158,7 +158,8 @@ minecraftServer:
   viewDistance: 10
   # The "level-name" value is used as the world name and its folder name. The player may also copy their saved game folder here, and change the name to the same as that folder's to load it instead.
   levelName: level
-  # Define this if you want a specific map generation seed.
+  # Define this if you want a specific map generation seed. Quote large numeric
+  # seeds (e.g. levelSeed: "1234567890123456789") to avoid precision loss.
   levelSeed:
   # One of: creative, survival, adventure, spectator
   gameMode: survival
@@ -225,6 +226,7 @@ envFrom: []
 
 persistence:
   labels: {}
+  annotations: {}
   ## minecraft data Persistent Volume Storage Class
   ## If defined, storageClassName: <storageClass>
   ## If set to "-", storageClassName: "", which disables dynamic provisioning
@@ -247,8 +249,12 @@ podAnnotations: {}
 
 deploymentAnnotations: {}
 
+deploymentLabels: {}
+# DEPRECATED (misspelled): use deploymentLabels instead
 deploymentLables: {}
 
 serviceAnnotations: {}
 
+serviceLabels: {}
+# DEPRECATED (misspelled): use serviceLabels instead
 serviceLables: {}

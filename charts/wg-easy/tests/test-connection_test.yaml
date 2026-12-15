@@ -1,0 +1,20 @@
+suite: wg-easy test-connection
+templates:
+  - tests/test-connection.yaml
+release:
+  name: my-wg-easy
+  namespace: test-ns
+tests:
+  - it: UI test targets the UI service
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.containers[0].args[0]
+          value: my-wg-easy-ui:51821
+
+  - it: WireGuard test targets the WireGuard service
+    documentIndex: 1
+    asserts:
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: "HOST='my-wg-easy-wireguard';"

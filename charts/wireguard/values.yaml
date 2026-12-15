@@ -170,7 +170,7 @@ wireguard:
       peers: "1"
 
       ## @extra wireguard.server.config.subnet string Internal subnet for server and peers (default: 10.13.13.0/24)
-      ## @extra wireguard.server.config.keepalivePeers string Peers to send keepalive packets to (default: all)
+      ## @extra wireguard.server.config.keepalivePeers string Peers to send keepalive packets to, "all" or comma-separated list (default: none)
       ## @extra wireguard.server.config.peerQR bool Display QR codes in logs (default: false)
 
   ## @section Wireguard Client Mode
@@ -242,7 +242,7 @@ securityContext: {}
 service:
   ## @param service.type string Service type (NodePort, LoadBalancer, ClusterIP)
   type: NodePort
-  ## @param service.port int WireGuard UDP port
+  ## @param service.port int WireGuard UDP service port (also advertised to peers as SERVERPORT; the container always listens on 51820)
   port: 51820
   ## @param service.nodePort int NodePort to use when service type is NodePort
   nodePort: 31822

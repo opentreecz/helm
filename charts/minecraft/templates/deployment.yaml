@@ -1,4 +1,6 @@
-{{- if ne (printf "%s" .Values.minecraftServer.eula) "FALSE" }}
+{{- if ne (upper (printf "%v" .Values.minecraftServer.eula)) "FALSE" }}
+{{- $mcbackupEnabled := and .Values.mcbackup.enabled .Values.minecraftServer.rcon.enabled }}
+{{- $rcloneEnabled := and $mcbackupEnabled (or (eq .Values.mcbackup.backupMethod "rclone") (eq (include "isResticWithRclone" $) "true")) }}
 apiVersion: apps/v1
 kind: {{ ternary "StatefulSet" "Deployment" .Values.workloadAsStatefulSet }}
 metadata:
@@ -29,7 +31,8 @@ spec:
   {{- if .Values.workloadAsStatefulSet }}
   serviceName: {{ template "minecraft.fullname" . }}
   updateStrategy:
-    type: {{ .Values.strategyType }}
+    {{- /* StatefulSets do not support Recreate, the default for Deployments */}}
+    type: {{ eq .Values.strategyType "Recreate" | ternary "RollingUpdate" .Values.strategyType }}
   {{- else }}
   strategy:
     type: {{ .Values.strategyType }}
@@ -73,7 +76,7 @@ spec:
       - name: {{ template "minecraft.fullname" . }}
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
         imagePullPolicy: {{ .Values.image.pullPolicy }}
-        tty: {{ default true .Values.minecraftServer.tty }}
+        tty: {{ kindIs "bool" .Values.minecraftServer.tty | ternary .Values.minecraftServer.tty true }}
         stdin: true
         {{- if or (.Values.lifecycle.postStart) (.Values.lifecycle.preStop)}}
         lifecycle:
@@ -81,14 +84,14 @@ spec:
           postStart:
             exec:
               command: {{- range .Values.lifecycle.postStart }}
-                - {{ . }}
+                - {{ . | quote }}
               {{- end }}
           {{- end }}
           {{- if .Values.lifecycle.preStop }}
           preStop:
             exec:
               command: {{- range .Values.lifecycle.preStop }}
-                - {{ . }}
+                - {{ . | quote }}
               {{- end }}
           {{- end }}
         {{- end }}
@@ -132,6 +135,8 @@ spec:
         {{- else }}
 {{- template "minecraft.envMap" list "FORGEVERSION" .Values.minecraftServer.forgeVersion  }}
         {{- end }}
+        {{- else if eq .Values.minecraftServer.type "SPONGEVANILLA" }}
+{{- template "minecraft.envMap" list "SPONGEVERSION" .Values.minecraftServer.spongeVersion  }}
         {{- else if eq .Values.minecraftServer.type "SPIGOT" }}
 {{- template "minecraft.envMap" list "SPIGOT_DOWNLOAD_URL" .Values.minecraftServer.spigotDownloadUrl  }}
         {{- else if eq .Values.minecraftServer.type "BUKKIT" }}
@@ -139,7 +144,7 @@ spec:
         {{- else if eq .Values.minecraftServer.type "PAPER" }}
 {{- template "minecraft.envMap" list "PAPER_DOWNLOAD_URL" .Values.minecraftServer.paperDownloadUrl  }}
         {{- else if eq .Values.minecraftServer.type "FTBA" }}
-{{- template "minecraft.envMap" list "FTB_MODPACK_ID" (required "You must supply a minecraftserver.ftbModpackVersionID with type=FTBA" .Values.minecraftServer.ftbModpackId)  }}
+{{- template "minecraft.envMap" list "FTB_MODPACK_ID" (required "You must supply a minecraftServer.ftbModpackId with type=FTBA" .Values.minecraftServer.ftbModpackId)  }}
         {{- if .Values.minecraftServer.ftbModpackVersionId }}
 {{- template "minecraft.envMap" list "FTB_MODPACK_VERSION_ID" .Values.minecraftServer.ftbModpackVersionId  }}
         {{- end }}
@@ -236,6 +241,7 @@ spec:
 {{- if .Values.minecraftServer.rcon.enabled }}
         - name: ENABLE_RCON
           value: "true"
+{{- template "minecraft.envMap" list "RCON_PORT" .Values.minecraftServer.rcon.port  }}
   {{- if not .Values.minecraftServer.rcon.withGeneratedPassword }}
         - name: RCON_PASSWORD
           valueFrom:
@@ -341,8 +347,8 @@ spec:
         {{- end }}
         securityContext:
             {{- toYaml .Values.securityContext | nindent 10 }}
-      {{- if and .Values.mcbackup.enabled .Values.minecraftServer.rcon.enabled }}
-      - name: {{ template "minecraft.fullname" . }}-mc-backup
+      {{- if $mcbackupEnabled }}
+      - name: {{ printf "%s-mc-backup" (include "minecraft.fullname" . | trunc 53 | trimSuffix "-") }}
         image: "{{ .Values.mcbackup.image.repository }}:{{ .Values.mcbackup.image.tag }}"
         imagePullPolicy: {{ .Values.mcbackup.image.pullPolicy }}
         resources:
@@ -359,7 +365,7 @@ spec:
 {{- template "minecraft.envMap" list "PRUNE_BACKUPS_DAYS" .Values.mcbackup.pruneBackupsDays  }}
 {{- template "minecraft.envMap" list "PAUSE_IF_NO_PLAYERS" .Values.mcbackup.pauseIfNoPlayers  }}
         - name: SERVER_PORT
-          value: "25565"
+          value: {{ .Values.minecraftServer.servicePort | default 25565 | quote }}
         - name: RCON_HOST
           value: "localhost"
 {{- template "minecraft.envMap" list "RCON_PORT" .Values.minecraftServer.rcon.port  }}
@@ -429,7 +435,7 @@ spec:
         {{- end }}
         - name: backupdir
           mountPath: {{ default "/backups" .Values.mcbackup.destDir }}
-        {{- if or (eq .Values.mcbackup.backupMethod "rclone") (eq (include "isResticWithRclone" $) "true") }}
+        {{- if $rcloneEnabled }}
         - name: rclone-config
           mountPath: /config/rclone
         {{- end }}
@@ -444,9 +450,9 @@ spec:
       {{- range .Values.sidecarContainers }}
       - {{ include "tplRender" (dict "value" . "context" $) | nindent 8 | trim }}
       {{- end }}
-      {{- if or .Values.initContainers (eq .Values.mcbackup.backupMethod "rclone") (eq (include "isResticWithRclone" $) "true") }}
+      {{- if or .Values.initContainers $rcloneEnabled }}
       initContainers:
-        {{- if or (eq .Values.mcbackup.backupMethod "rclone") (eq (include "isResticWithRclone" $) "true") }}
+        {{- if $rcloneEnabled }}
         - name: init-container
           image: busybox
           command: ['sh', '-c', 'cp /secret/rclone.conf /config/rclone/']
@@ -493,7 +499,7 @@ spec:
       - name: backupdir
         emptyDir: {}
       {{- end }}
-      {{- if or (eq .Values.mcbackup.backupMethod "rclone") (eq (include "isResticWithRclone" $) "true") }}
+      {{- if $rcloneEnabled }}
       - name: rclone-secret
         secret:
         {{- if .Values.mcbackup.rcloneConfigExistingSecret }}

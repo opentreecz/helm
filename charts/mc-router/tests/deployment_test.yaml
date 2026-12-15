@@ -1,11 +1,14 @@
 suite: mc-router deployment
 templates:
   - deployment.yaml
+  - autoscale-allow-deny-secret.yaml
+  - autoscale-allow-deny-configmap.yaml
 release:
   name: my-mc-router
   namespace: test-ns
 tests:
   - it: renders a Deployment
+    template: deployment.yaml
     asserts:
       - isKind:
           of: Deployment
@@ -14,13 +17,97 @@ tests:
           value: my-mc-router
 
   - it: uses the itzg/mc-router image
+    template: deployment.yaml
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].image
           pattern: "itzg/mc-router"
 
   - it: has correct selector labels
+    template: deployment.yaml
     asserts:
       - equal:
           path: spec.selector.matchLabels["app.kubernetes.io/name"]
           value: mc-router
+
+  - it: indents extraEnv valueFrom correctly
+    template: deployment.yaml
+    set:
+      extraEnv:
+        HOST_IP:
+          valueFrom:
+            fieldRef:
+              fieldPath: status.hostIP
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HOST_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.hostIP
+
+  - it: uses an absolute path for the autoscale allow/deny list
+    template: deployment.yaml
+    set:
+      minecraftRouter.autoScale.allowDeny:
+        global:
+          denylist:
+            - uuid: some-uuid
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AUTO_SCALE_ALLOW_DENY
+            value: /etc/mc-router/auto-scale-allow-deny-list.json
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: autoscale-allow-deny
+            mountPath: /etc/mc-router
+            readOnly: true
+
+  - it: defaults the port of defaultServer and mappings to 25565
+    template: deployment.yaml
+    set:
+      minecraftRouter.defaultServer.host: backend
+      minecraftRouter.mappings:
+        - externalHostname: a.example.com
+          host: a
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DEFAULT
+            value: backend:25565
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MAPPING
+            value: |
+              a.example.com=a:25565
+
+  - it: renders non-string extraPodSpec values as YAML
+    template: deployment.yaml
+    set:
+      extraPodSpec:
+        priorityClassName: my-priority-class
+        dnsConfig:
+          options:
+            - name: ndots
+              value: "2"
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: my-priority-class
+      - equal:
+          path: spec.template.spec.dnsConfig.options[0].name
+          value: ndots
+
+  - it: omits replicas when autoscaling is enabled
+    template: deployment.yaml
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - notExists:
+          path: spec.replicas

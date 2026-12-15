@@ -28,3 +28,28 @@ tests:
             port: 19132
             protocol: UDP
             targetPort: minecraft
+
+  - it: applies serviceLabels and the deprecated serviceLables alias
+    set:
+      serviceLables:
+        legacy: "yes"
+    asserts:
+      - equal:
+          path: metadata.labels.legacy
+          value: "yes"
+
+  - it: does not set nodePort on a ClusterIP service
+    set:
+      minecraftServer.nodePort: 30000
+    asserts:
+      - notExists:
+          path: spec.ports[0].nodePort
+
+  - it: sets nodePort on a NodePort service
+    set:
+      minecraftServer.serviceType: NodePort
+      minecraftServer.nodePort: 30000
+    asserts:
+      - equal:
+          path: spec.ports[0].nodePort
+          value: 30000

@@ -25,3 +25,33 @@ tests:
             port: 25565
             protocol: TCP
             targetPort: proxy
+
+  - it: does not set nodePort on a ClusterIP service
+    set:
+      minecraftProxy.nodePort: 30000
+    asserts:
+      - notExists:
+          path: spec.ports[0].nodePort
+
+  - it: sets nodePort on a NodePort service
+    set:
+      minecraftProxy.serviceType: NodePort
+      minecraftProxy.nodePort: 30000
+    asserts:
+      - equal:
+          path: spec.ports[0].nodePort
+          value: 30000
+
+  - it: omits annotations when none are set
+    asserts:
+      - notExists:
+          path: metadata.annotations
+
+  - it: falls back to deprecated minecraftProxy.serviceAnnotations
+    set:
+      minecraftProxy.serviceAnnotations:
+        foo: bar
+    asserts:
+      - equal:
+          path: metadata.annotations.foo
+          value: bar

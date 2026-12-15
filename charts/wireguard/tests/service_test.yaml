@@ -32,3 +32,22 @@ tests:
       - equal:
           path: spec.type
           value: ClusterIP
+
+  - it: renders the default nodePort for NodePort services
+    asserts:
+      - equal:
+          path: spec.ports[0].nodePort
+          value: 31822
+
+  - it: does not render nodePort for ClusterIP services
+    set:
+      service.type: ClusterIP
+    asserts:
+      - notExists:
+          path: spec.ports[0].nodePort
+
+  - it: targets the named container port
+    asserts:
+      - equal:
+          path: spec.ports[0].targetPort
+          value: wg-port

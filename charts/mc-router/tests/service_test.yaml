@@ -1,25 +1,52 @@
 suite: mc-router service
 templates:
   - router-service.yaml
+  - api-service.yaml
 release:
   name: my-mc-router
   namespace: test-ns
 tests:
   - it: renders a Service
+    template: router-service.yaml
     asserts:
       - isKind:
           of: Service
 
   - it: defaults to NodePort service type
+    template: router-service.yaml
     asserts:
       - equal:
           path: spec.type
           value: NodePort
 
   - it: honours ClusterIP override
+    template: router-service.yaml
     set:
       services.minecraft.type: ClusterIP
     asserts:
       - equal:
           path: spec.type
           value: ClusterIP
+
+  - it: omits annotations when none are set
+    template: router-service.yaml
+    asserts:
+      - notExists:
+          path: metadata.annotations
+
+  - it: renders the api service with a ClusterIP default type
+    template: api-service.yaml
+    set:
+      services.api.port: 8081
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports[0].port
+          value: 8081
+      - equal:
+          path: spec.ports[0].targetPort
+          value: api
+      - notExists:
+          path: metadata.annotations

@@ -50,7 +50,7 @@ See [`values.yaml`](./values.yaml) for the full parameter list.
 | `minecraftServer.difficulty` | string | `easy` | Difficulty level |
 | `minecraftServer.serviceType` | string | `ClusterIP` | Service type |
 | `workloadAsStatefulSet` | bool | `false` | Use StatefulSet instead of Deployment |
-| `persistence.dataDir.enabled` | bool | `true` | Persist world data |
+| `persistence.dataDir.enabled` | bool | `false` | Persist world data |
 | `persistence.dataDir.Size` | string | `1Gi` | PVC size |
 
 ## Testing

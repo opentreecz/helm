@@ -24,3 +24,39 @@ tests:
       - equal:
           path: spec.selector.matchLabels["app.kubernetes.io/name"]
           value: rcon-web-admin
+
+  - it: combines image.pullSecrets and imagePullSecrets
+    set:
+      image.pullSecrets:
+        - name: a
+      imagePullSecrets:
+        - name: b
+    asserts:
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: a
+            - name: b
+
+  - it: uses the chart PVC when persistence is enabled
+    set:
+      persistence.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db
+            persistentVolumeClaim:
+              claimName: my-rcon-rcon-web-admin-db
+
+  - it: uses persistence.existingClaim when set
+    set:
+      persistence.enabled: true
+      persistence.existingClaim: my-claim
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db
+            persistentVolumeClaim:
+              claimName: my-claim

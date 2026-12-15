@@ -1,0 +1,13 @@
+suite: rcon-web-admin notes
+templates:
+  - NOTES.txt
+release:
+  name: my-rcon
+  namespace: test-ns
+tests:
+  - it: suggests the websocket service port
+    set:
+      service.wsPort: 5000
+    asserts:
+      - matchRegexRaw:
+          pattern: 'ws://<your-loadbalancer-ip>:5000"'

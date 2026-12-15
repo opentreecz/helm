@@ -58,7 +58,7 @@ See [`values.yaml`](./values.yaml) for the full parameter list (200+ options).
 | `minecraftServer.servicePort` | int | `25565` | Service port |
 | `minecraftServer.memory` | string | `1024M` | JVM memory (`-Xmx`) |
 | `workloadAsStatefulSet` | bool | `false` | Use StatefulSet instead of Deployment |
-| `persistence.dataDir.enabled` | bool | `true` | Persist the world data directory |
+| `persistence.dataDir.enabled` | bool | `false` | Persist the world data directory |
 | `persistence.dataDir.Size` | string | `1Gi` | PVC size |
 
 ## Testing

@@ -1,0 +1,74 @@
+suite: wg-easy servicemonitor
+templates:
+  - servicemonitor.yaml
+release:
+  name: rel
+  namespace: test-ns
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: selects the chart services by release name (not fullname)
+    set:
+      serviceMonitor.create: true
+    asserts:
+      - isKind:
+          of: ServiceMonitor
+      - equal:
+          path: metadata.namespace
+          value: test-ns
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: wg-easy
+            app.kubernetes.io/instance: rel
+      - equal:
+          path: spec.namespaceSelector.matchNames
+          value:
+            - test-ns
+      - equal:
+          path: spec.endpoints[0].port
+          value: http-ui
+      - equal:
+          path: spec.endpoints[0].path
+          value: /metrics/prometheus
+
+  - it: creates the ServiceMonitor in serviceMonitor.namespace and still targets the release namespace
+    set:
+      serviceMonitor.create: true
+      serviceMonitor.namespace: monitoring
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: monitoring
+      - equal:
+          path: spec.namespaceSelector.matchNames
+          value:
+            - test-ns
+
+  - it: uses a custom selector as spec.selector
+    set:
+      serviceMonitor.create: true
+      serviceMonitor.selector:
+        matchLabels:
+          foo: bar
+    asserts:
+      - equal:
+          path: spec.selector
+          value:
+            matchLabels:
+              foo: bar
+
+  - it: configures bearer token auth from an existing secret
+    set:
+      serviceMonitor.create: true
+      serviceMonitor.existingSecret: wg-metrics
+      serviceMonitor.existingSecretKey: token
+    asserts:
+      - equal:
+          path: spec.endpoints[0].bearerTokenSecret
+          value:
+            name: wg-metrics
+            key: token

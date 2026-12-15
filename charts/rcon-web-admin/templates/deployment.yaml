@@ -18,7 +18,7 @@ spec:
       labels:
         {{- include "rcon-web-admin.selectorLabels" . | nindent 8 }}
     spec:
-      {{- with .Values.image.pullSecrets }}
+      {{- with concat (.Values.image.pullSecrets | default list) (.Values.imagePullSecrets | default list) }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -29,7 +29,7 @@ spec:
          {{- if .Values.persistence.enabled }}
          - name: db
            persistentVolumeClaim:
-             claimName: {{ include "rcon-web-admin.fullname" . }}-db
+             claimName: {{ .Values.persistence.existingClaim | default (printf "%s-db" (include "rcon-web-admin.fullname" .)) }}
          {{- else }}
          - name: db
            emptyDir: {}

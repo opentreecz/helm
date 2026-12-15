@@ -47,7 +47,7 @@ spec:
   {{- if eq .Values.service.wireguard.type "LoadBalancer" }}
   {{- if .Values.service.wireguard.externalIPs }}
   externalIPs:
-    {{- toYaml .Values.service.wireguard.externalIPs | nindent 8}}
+    {{- toYaml .Values.service.wireguard.externalIPs | nindent 4 }}
   {{- end }}
   {{- end }}
   selector:

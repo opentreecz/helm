@@ -21,6 +21,12 @@ Share this line with censored users or submit it to:
 IMPORTANT: Make sure TCP ports {{ .Values.config.orPort }} (OR) and
 {{ .Values.config.ptPort }} (PT) are reachable from the internet.
 
+{{- if .Values.persistence.enabled }}
 The bridge identity keys are persisted in /var/lib/tor.  Do NOT delete the
 PVC without backing up the data directory first – losing the keys means the
 bridge gets a new fingerprint and all users need a new bridge line.
+{{- else }}
+WARNING: persistence is disabled – /var/lib/tor is an emptyDir.  The bridge
+identity keys are lost whenever the pod is recreated, giving the bridge a new
+fingerprint and requiring all users to obtain a new bridge line.
+{{- end }}

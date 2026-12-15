@@ -13,13 +13,13 @@ spec:
       targetPort: wg-port
       protocol: UDP
       name: wg-port
-      {{- if .Values.service.nodePort }}
+      {{- if and .Values.service.nodePort (ne .Values.service.type "ClusterIP") }}
       nodePort: {{ .Values.service.nodePort }}
       {{- end }}
   {{- if eq .Values.service.type "LoadBalancer" }}
   {{- if .Values.service.externalIPs }}
   externalIPs:
-    {{- toYaml .Values.service.externalIPs | nindent 8 }}
+    {{- toYaml .Values.service.externalIPs | nindent 4 }}
   {{- end }}
   {{- end }}
   selector:

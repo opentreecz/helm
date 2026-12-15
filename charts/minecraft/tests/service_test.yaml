@@ -28,3 +28,16 @@ tests:
             port: 25565
             protocol: TCP
             targetPort: minecraft
+
+  - it: merges deprecated minecraftServer.serviceAnnotations into service annotations
+    set:
+      serviceAnnotations:
+        new: "a"
+      minecraftServer.serviceAnnotations:
+        old: "b"
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            new: "a"
+            old: "b"

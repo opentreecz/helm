@@ -9,8 +9,10 @@ metadata:
     chart: "{{ include "chart.fullname" . }}"
     release: "{{ .Release.Name }}"
     heritage: "{{ .Release.Service }}"
+  {{- with (.Values.serviceAnnotations | default .Values.minecraftProxy.serviceAnnotations) }}
   annotations:
-{{ toYaml .Values.serviceAnnotations | indent 4 }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
 {{- if (or (eq .Values.minecraftProxy.serviceType "ClusterIP") (empty .Values.minecraftProxy.serviceType)) }}
   type: ClusterIP
@@ -36,16 +38,17 @@ spec:
   - name: proxy
     port: 25565
     targetPort: proxy
-    {{- if .Values.minecraftProxy.nodePort }}
+    {{- if and .Values.minecraftProxy.nodePort (has .Values.minecraftProxy.serviceType (list "NodePort" "LoadBalancer")) }}
     nodePort: {{ .Values.minecraftProxy.nodePort }}
     {{- end }}
     protocol: TCP
+  {{- $serviceType := .Values.minecraftProxy.serviceType }}
   {{- range .Values.minecraftProxy.extraPorts }}
-  {{- if and .service.enabled .service.embedded }}
+  {{- if and (dig "service" "enabled" false .) .service.embedded }}
   - name: {{ .name }}
     port: {{ .service.port }}
     targetPort: {{ .name }}
-    {{- if .service.nodePort }}
+    {{- if and .service.nodePort (has $serviceType (list "NodePort" "LoadBalancer")) }}
     nodePort: {{ .service.nodePort }}
     {{- end }}
     {{- if .protocol }}

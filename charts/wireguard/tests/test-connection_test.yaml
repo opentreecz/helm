@@ -1,0 +1,24 @@
+suite: wireguard test-connection
+templates:
+  - tests/test-connection.yaml
+release:
+  name: my-wg
+  namespace: test-ns
+tests:
+  - it: is not rendered without a Service (client mode)
+    set:
+      wireguard.client.enabled: true
+      wireguard.client.config.existingSecret: client-secret
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: targets the Service in server mode
+    set:
+      wireguard.server.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: "HOST='my-wg-wireguard';"

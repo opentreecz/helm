@@ -8,8 +8,8 @@ metadata:
     chart: "{{ include "chart.fullname" . }}"
     release: "{{ .Release.Name }}"
     heritage: "{{ .Release.Service }}"
-  {{- with .Values.serviceLabels  }}
-  {{ toYaml . | nindent 4 }}
+  {{- with (.Values.serviceLabels | default .Values.serviceLables) }}
+    {{- toYaml . | nindent 4 }}
   {{- end }}
   {{- if .Values.serviceAnnotations }}
   annotations:
@@ -39,7 +39,7 @@ spec:
   - name: minecraft
     port: {{ .Values.minecraftServer.serverPort }}
     targetPort: minecraft
-    {{- if .Values.minecraftServer.nodePort }}
+    {{- if and .Values.minecraftServer.nodePort (has .Values.minecraftServer.serviceType (list "NodePort" "LoadBalancer")) }}
     nodePort: {{ .Values.minecraftServer.nodePort }}
     {{- end }}
     protocol: UDP
@@ -47,10 +47,10 @@ spec:
   - name: minecraft-ssh
     port: {{ default "2222" .Values.minecraftServer.exposedPortSSH }}
     targetPort: minecraft-ssh
-    {{- if .Values.minecraftServer.nodePortSSH }}
+    {{- if and .Values.minecraftServer.nodePortSSH (has .Values.minecraftServer.serviceType (list "NodePort" "LoadBalancer")) }}
     nodePort: {{ .Values.minecraftServer.nodePortSSH }}
     {{- end }}
     protocol: TCP
-  {{ end }}
+  {{- end }}
   selector:
     app: {{ template "minecraft.fullname" . }}

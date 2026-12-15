@@ -323,7 +323,7 @@
                 "keepalivePeers": {
                   "type": "string",
                   "title": "Keepalive Peers",
-                  "description": "'all' or comma-separated list (e.g. 1,4,laptop) to which the server sends keepalives every 25s. Useful for dynamic IP."
+                  "description": "'all' or comma-separated list (e.g. 1,4,laptop) to which the server sends keepalives every 25s. Useful for dynamic IP. Default: none."
                 },
                 "peerQR": {
                   "type": "boolean",
@@ -898,6 +898,43 @@
               }
             }
           }
+        ]
+      }
+    },
+    {
+      "not": {
+        "properties": {
+          "wireguard": {
+            "properties": {
+              "server": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              },
+              "client": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            },
+            "required": [
+              "server",
+              "client"
+            ]
+          }
+        },
+        "required": [
+          "wireguard"
         ]
       }
     }

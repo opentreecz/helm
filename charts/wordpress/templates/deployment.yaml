@@ -28,8 +28,8 @@ spec:
   template:
     metadata:
       annotations:
-        {{- if .Values.podAnnotations }}
-{{- toYaml .Values.podAnnotations | nindent 6 }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
         {{- if .Values.extraEnvVarsCM }}
           {{- $name := .Values.extraEnvVarsCM }}
@@ -586,7 +586,7 @@ spec:
                   key: {{ .Values.mariadb.auth.secretKeys.userPasswordKey }}
           {{- else if (not .Values.mariadb.enabled ) }}
             - name: WORDPRESS_DB_HOST
-              value: {{ .Values.externalDatabase.host | quote }}
+              value: {{ if contains ":" (toString .Values.externalDatabase.host) }}{{ .Values.externalDatabase.host | quote }}{{ else }}{{ printf "%s:%v" .Values.externalDatabase.host (.Values.externalDatabase.port | default 3306) | quote }}{{ end }}
             - name: WORDPRESS_DB_NAME
               value: {{ .Values.externalDatabase.database | quote }}
           {{- if .Values.externalDatabase.existingSecret }}
@@ -607,10 +607,6 @@ spec:
               value: {{ .Values.externalDatabase.password | quote }}
           {{- end }}
           {{- end }}
-          {{- if .Values.wordpress.debug }}
-            - name: WORDPRESS_DEBUG
-              value: "true"
-          {{- end }}
           {{ if .Values.wordpress.init.enabled }}
             - name: WP_INIT
               value: {{ .Values.wordpress.init.enabled | quote }}
@@ -620,7 +616,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: {{ if .Values.metrics.wordpress.serviceMonitor.existingSecret }}{{ .Values.metrics.wordpress.serviceMonitor.existingSecret }}{{ else }}{{ include "metrics.wordpress.fullname" . }}{{ end }}
-                  key: wordpress.metrics.token
+                  key: {{ if .Values.metrics.wordpress.serviceMonitor.existingSecret }}{{ .Values.metrics.wordpress.serviceMonitor.secretKey | default "wordpress.metrics.token" }}{{ else }}wordpress.metrics.token{{ end }}
             - name: SLYMETRICS_ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:
@@ -785,7 +781,7 @@ spec:
               exec /bin/apache_exporter --scrape_uri http://localhost:{{ .Values.containerPorts.http }}/server-status/?auto
           ports:
           - name: metrics
-            containerPort: {{ .Values.metrics.apache.service.ports.metrics }}
+            containerPort: 9117
           {{ if .Values.metrics.apache.customLivenessProbe }}
           livenessProbe:
             {{- toYaml .Values.metrics.apache.customLivenessProbe | nindent 12 }}
@@ -827,8 +823,10 @@ spec:
             failureThreshold: {{ .Values.metrics.apache.startupProbe.failureThreshold | default 15 }}
             successThreshold: {{ .Values.metrics.apache.startupProbe.successThreshold | default 1 }}
           {{ end }}
+          {{- with .Values.metrics.apache.resources }}
           resources:
-            {{ toYaml .Values.metrics.resources | indent 10 }}
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           securityContext:
             {{- toYaml .Values.metrics.apache.containerSecurityContext | nindent 12 }}
         {{- end }}

@@ -4,7 +4,7 @@ Helm chart for [WordPress](https://wordpress.org/) using the official `docker.io
 
 Provides automation for WordPress installation, admin user creation, plugin installation, and Prometheus metrics via Apache exporter and the [SlyMetrics plugin](https://github.com/slydlake/slymetrics).
 
-Optional subchart dependencies (all disabled by default): **MariaDB**, **Redis**, **Valkey**, **Memcached** — fetched from OCI registry on `helm dependency update`.
+Optional subchart dependencies: **MariaDB** (enabled by default), **Redis**, **Valkey**, **Memcached** (disabled by default) — fetched from OCI registry on `helm dependency update`.
 
 > **Attribution:** chart originally authored by [slydlake](https://github.com/slydlake/helm-charts). Rebased and maintained in this repository.
 
@@ -30,9 +30,13 @@ helm repo update
 
 helm install my-wp opentree/wordpress \
   --set wordpress.url=https://myblog.example.org \
-  --set wordpress.admin.email=admin@example.org \
-  --set wordpress.admin.password=changeme \
-  --set mariadb.enabled=true \
+  --set wordpress.init.enabled=true \
+  --set wordpress.init.username=admin \
+  --set wordpress.init.email=admin@example.org \
+  --set wordpress.init.password=changeme \
+  --set mariadb.auth.database=wordpress \
+  --set mariadb.auth.username=wordpress \
+  --set mariadb.auth.password=changeme \
   --namespace wordpress \
   --create-namespace
 ```
@@ -60,17 +64,19 @@ See [`values.yaml`](./values.yaml) for the full annotated parameter list.
 | Key | Type | Default | Description |
 | --- | ---- | ------- | ----------- |
 | `image.repository` | string | `wordpress` | Image repository |
-| `image.tag` | string | `""` (appVersion) | Image tag |
+| `image.tag` | string | `6.9.4-php8.3-apache` | Image tag (falls back to appVersion when empty) |
 | `wordpress.url` | string | `""` | **Required.** WordPress URL (WP_HOME / WP_SITEURL) |
-| `wordpress.admin.user` | string | `admin` | Admin username |
-| `wordpress.admin.password` | string | `""` | Admin password |
-| `wordpress.admin.email` | string | `""` | Admin email |
-| `mariadb.enabled` | bool | `false` | Deploy MariaDB subchart |
+| `wordpress.init.enabled` | bool | `false` | Run the WP-CLI init container to install/configure WordPress |
+| `wordpress.init.username` | string | `""` | Admin username |
+| `wordpress.init.password` | string | `""` | Admin password |
+| `wordpress.init.email` | string | `""` | Admin email |
+| `mariadb.enabled` | bool | `true` | Deploy MariaDB subchart |
 | `redis.enabled` | bool | `false` | Deploy Redis subchart |
 | `valkey.enabled` | bool | `false` | Deploy Valkey subchart |
 | `memcached.enabled` | bool | `false` | Deploy Memcached subchart |
-| `persistence.enabled` | bool | `true` | Persist WordPress data |
-| `service.type` | string | `ClusterIP` | Service type |
+| `storage.existingClaim` | string | `""` | Use an existing PVC instead of creating one |
+| `storage.size` | string | `1Gi` | Size of the chart-created PVC |
+| `service.type` | string | `NodePort` | Service type |
 | `ingress.enabled` | bool | `false` | Enable Ingress |
 
 ## Testing

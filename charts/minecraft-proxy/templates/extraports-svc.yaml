@@ -1,6 +1,6 @@
 {{- $proxyFullname := include "proxy.fullname" . }}
 {{- range .Values.minecraftProxy.extraPorts }}
-{{- if and .service.enabled (not .service.embedded) }}
+{{- if and (dig "service" "enabled" false .) (not .service.embedded) }}
 {{- $serviceName := printf "%s-%s" $proxyFullname .name }}
 ---
 apiVersion: v1
@@ -8,10 +8,12 @@ kind: Service
 metadata:
   name: {{ $serviceName }}
   namespace: "{{ $.Release.Namespace }}"
-  annotations: {{ toYaml .service.annotations | nindent 4 }}
+  {{- with .service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
   labels:
     app: {{ $serviceName }}
-    chart: {{ template "minecraft.fullname" . }}
+    chart: "{{ include "chart.fullname" $ }}"
     release: "{{ $.Release.Name }}"
     heritage: "{{ $.Release.Service }}"
 spec:
@@ -36,7 +38,7 @@ spec:
   - name: {{ .name }}
     port: {{ .service.port }}
     targetPort: {{ .name }}
-    {{- if .service.nodePort }}
+    {{- if and .service.nodePort (has .service.type (list "NodePort" "LoadBalancer")) }}
     nodePort: {{ .service.nodePort }}
     {{- end }}
     {{- if .protocol }}

@@ -31,3 +31,129 @@ tests:
     asserts:
       - isKind:
           of: StatefulSet
+
+  - it: maps Recreate strategy to RollingUpdate for StatefulSets
+    set:
+      workloadAsStatefulSet: true
+    asserts:
+      - equal:
+          path: spec.updateStrategy.type
+          value: RollingUpdate
+      - notExists:
+          path: spec.strategy
+
+  - it: keeps OnDelete strategy for StatefulSets
+    set:
+      workloadAsStatefulSet: true
+      strategyType: OnDelete
+    asserts:
+      - equal:
+          path: spec.updateStrategy.type
+          value: OnDelete
+
+  - it: does not render the workload when eula is boolean false
+    set:
+      minecraftServer.eula: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: allows disabling tty
+    set:
+      minecraftServer.tty: false
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].tty
+          value: false
+
+  - it: enables tty by default
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].tty
+          value: true
+
+  - it: quotes lifecycle hook commands
+    set:
+      lifecycle.preStop: ["rcon-cli", "true"]
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].lifecycle.preStop.exec.command
+          value: ["rcon-cli", "true"]
+
+  - it: sets SPONGEVERSION for SPONGEVANILLA servers
+    set:
+      minecraftServer.type: SPONGEVANILLA
+      minecraftServer.spongeVersion: "1.12.2-7.3.0"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SPONGEVERSION
+            value: "1.12.2-7.3.0"
+
+  - it: passes the configured rcon port to the server
+    set:
+      minecraftServer.rcon.enabled: true
+      minecraftServer.rcon.port: 25580
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RCON_PORT
+            value: "25580"
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: rcon
+            containerPort: 25580
+            protocol: TCP
+
+  - it: points mc-backup at the configured server port
+    set:
+      minecraftServer.servicePort: 25566
+      minecraftServer.rcon.enabled: true
+      mcbackup.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content:
+            name: SERVER_PORT
+            value: "25566"
+
+  - it: does not add rclone init container or volumes when mc-backup is disabled
+    set:
+      mcbackup.enabled: false
+      mcbackup.backupMethod: rclone
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: rclone-config
+            emptyDir: {}
+
+  - it: adds rclone init container and volumes when rclone backups are enabled
+    set:
+      minecraftServer.rcon.enabled: true
+      mcbackup.enabled: true
+      mcbackup.backupMethod: rclone
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: init-container
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: rclone-config
+            emptyDir: {}
+
+  - it: keeps the mc-backup container name within 63 characters
+    set:
+      fullnameOverride: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      minecraftServer.rcon.enabled: true
+      mcbackup.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-mc-backup

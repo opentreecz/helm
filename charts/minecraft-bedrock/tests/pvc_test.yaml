@@ -1,0 +1,36 @@
+suite: minecraft-bedrock pvc
+templates:
+  - datadir-pvc.yaml
+release:
+  name: my-mcbe
+  namespace: test-ns
+set:
+  minecraftServer:
+    eula: "TRUE"
+  persistence:
+    dataDir:
+      enabled: true
+tests:
+  - it: disables dynamic provisioning with storageClass "-" without a conflicting annotation
+    set:
+      persistence.storageClass: "-"
+    asserts:
+      - equal:
+          path: spec.storageClassName
+          value: ""
+      - notExists:
+          path: metadata.annotations
+
+  - it: renders persistence labels and annotations
+    set:
+      persistence.labels:
+        foo: bar
+      persistence.annotations:
+        baz: qux
+    asserts:
+      - equal:
+          path: metadata.labels.foo
+          value: bar
+      - equal:
+          path: metadata.annotations.baz
+          value: qux

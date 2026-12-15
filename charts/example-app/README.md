@@ -65,7 +65,7 @@ helm install my-release opentree/example-app -f my-values.yaml
 | `image.repository` | string | `nginx` | Container image repository |
 | `image.tag` | string | `""` | Image tag; defaults to the chart `appVersion` |
 | `image.pullPolicy` | string | `IfNotPresent` | Image pull policy |
-| `imagePullSecrets` | list | `[]` | List of image pull secret names |
+| `imagePullSecrets` | list | `[]` | Image pull secrets, e.g. `[{name: regcred}]` |
 | `nameOverride` | string | `""` | Override the chart name used in labels |
 | `fullnameOverride` | string | `""` | Override the fully-qualified app name |
 | `serviceAccount.create` | bool | `true` | Create a dedicated ServiceAccount |
@@ -89,6 +89,7 @@ helm install my-release opentree/example-app -f my-values.yaml
 | `autoscaling.minReplicas` | int | `1` | Minimum replicas for HPA |
 | `autoscaling.maxReplicas` | int | `10` | Maximum replicas for HPA |
 | `autoscaling.targetCPUUtilizationPercentage` | int | `80` | Target CPU utilisation for HPA |
+| `autoscaling.targetMemoryUtilizationPercentage` | int | unset | Target memory utilisation for HPA (metric omitted when unset) |
 | `volumes` | list | `[]` | Extra volumes to add to the pod |
 | `volumeMounts` | list | `[]` | Extra volume mounts to add to the container |
 | `nodeSelector` | object | `{}` | Node selector constraints |

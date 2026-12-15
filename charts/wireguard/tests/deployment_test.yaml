@@ -32,3 +32,76 @@ tests:
       - equal:
           path: metadata.name
           value: custom-wg
+
+  - it: server mode advertises the service port as SERVERPORT
+    set:
+      wireguard.server.enabled: true
+      service.port: 51999
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVERPORT
+            value: "51999"
+
+  - it: server mode keeps the container port at 51820 (linuxserver/wireguard listen port)
+    set:
+      wireguard.server.enabled: true
+      service.port: 51999
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - name: wg-port
+              containerPort: 51820
+              protocol: UDP
+
+  - it: server mode maps allowedIPs and keepalivePeers to the linuxserver env names
+    set:
+      wireguard.server.enabled: true
+      wireguard.allowedIPs: "10.0.0.0/8"
+      wireguard.server.config.keepalivePeers: "all"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOWEDIPS
+            value: "10.0.0.0/8"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PERSISTENTKEEPALIVE_PEERS
+            value: "all"
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: ALLOWED_IPS
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: KEEPALIVE_PEERS
+
+  - it: server mode leaves ALLOWEDIPS and PERSISTENTKEEPALIVE_PEERS to image defaults when unset
+    set:
+      wireguard.server.enabled: true
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: ALLOWEDIPS
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: PERSISTENTKEEPALIVE_PEERS
+
+  - it: rejects enabling server and client mode at the same time
+    set:
+      wireguard.server.enabled: true
+      wireguard.client.enabled: true
+      wireguard.client.config.existingSecret: client-secret
+    asserts:
+      - failedTemplate: {}

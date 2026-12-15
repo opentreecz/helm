@@ -92,6 +92,8 @@ persistence:
   accessModes: ReadWriteOnce
   size: 1Gi
   storageClass: ""
+  # Name of an existing PersistentVolumeClaim to use instead of creating one
+  existingClaim: ""
 
 rconWeb:
   # Sets the initial user as an admin

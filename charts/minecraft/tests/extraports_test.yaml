@@ -1,0 +1,62 @@
+suite: minecraft extra ports
+templates:
+  - extraports-ing.yaml
+  - extraports-svc.yaml
+release:
+  name: my-mc
+  namespace: test-ns
+set:
+  minecraftServer:
+    eula: "TRUE"
+tests:
+  - it: routes ingress of an embedded extra port to the main Service
+    template: extraports-ing.yaml
+    set:
+      minecraftServer.extraPorts:
+        - name: map
+          containerPort: 8123
+          service:
+            enabled: true
+            embedded: true
+            port: 8123
+          ingress:
+            enabled: true
+            hosts:
+              - name: map.local
+    asserts:
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.name
+          value: my-mc-minecraft
+
+  - it: routes ingress of a standalone extra port to its own Service
+    template: extraports-ing.yaml
+    set:
+      minecraftServer.extraPorts:
+        - name: map
+          containerPort: 8123
+          service:
+            enabled: true
+            port: 8123
+          ingress:
+            enabled: true
+            hosts:
+              - name: map.local
+    asserts:
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.name
+          value: my-mc-minecraft-map
+
+  - it: keeps extra port Service names within 63 characters
+    template: extraports-svc.yaml
+    set:
+      fullnameOverride: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      minecraftServer.extraPorts:
+        - name: map
+          containerPort: 8123
+          service:
+            enabled: true
+            port: 8123
+    asserts:
+      - equal:
+          path: metadata.name
+          value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-map

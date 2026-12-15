@@ -30,5 +30,5 @@
 If the websocket fails to connect, you may need to set custom websocket URLs:
 
 rconWeb:
-  websocketUrl: "ws://<your-loadbalancer-ip>:{{ add .Values.service.httpPort 1 }}"
-  websocketUrlSsl: "wss://<your-loadbalancer-ip>:{{ add .Values.service.httpPort 1 }}"
+  websocketUrl: "ws://<your-loadbalancer-ip>:{{ .Values.service.wsPort }}"
+  websocketUrlSsl: "wss://<your-loadbalancer-ip>:{{ .Values.service.wsPort }}"

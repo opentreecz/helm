@@ -427,17 +427,17 @@ if [ "${WP_MULTISITE_ENABLED:-false}" = "true" ]; then
                   wp db query "UPDATE ${TABLE_PREFIX}blogs SET path='/${SITE_SLUG}/' WHERE blog_id=${SITE_ID};" 2>&1 | grep -v -e "^$" || true
                 fi
                 # Update siteurl and home options for the renamed site
-                local site_prefix="${TABLE_PREFIX}"
+                RENAME_SITE_PREFIX="${TABLE_PREFIX}"
                 if [ "$SITE_ID" != "1" ]; then
-                  site_prefix="${TABLE_PREFIX}${SITE_ID}_"
+                  RENAME_SITE_PREFIX="${TABLE_PREFIX}${SITE_ID}_"
                 fi
                 if [ "${WP_MULTISITE_SUBDOMAIN:-false}" = "true" ]; then
-                  local new_site_url="http://${SITE_SLUG}.${DOMAIN_CURRENT_SITE}"
+                  RENAME_SITE_URL="http://${SITE_SLUG}.${DOMAIN_CURRENT_SITE}"
                 else
-                  local new_site_url="${WP_URL%/}/${SITE_SLUG}"
+                  RENAME_SITE_URL="${WP_URL%/}/${SITE_SLUG}"
                 fi
-                wp db query "UPDATE ${site_prefix}options SET option_value='${new_site_url}' WHERE option_name='siteurl';" 2>&1 | grep -v -e "^$" || true
-                wp db query "UPDATE ${site_prefix}options SET option_value='${new_site_url}' WHERE option_name='home';" 2>&1 | grep -v -e "^$" || true
+                wp db query "UPDATE ${RENAME_SITE_PREFIX}options SET option_value='${RENAME_SITE_URL}' WHERE option_name='siteurl';" 2>&1 | grep -v -e "^$" || true
+                wp db query "UPDATE ${RENAME_SITE_PREFIX}options SET option_value='${RENAME_SITE_URL}' WHERE option_name='home';" 2>&1 | grep -v -e "^$" || true
               fi
             else
               echo "WARNING: Mapped blog_id ${MAPPED_BLOG_ID} for '${SITE_SLUG}' no longer exists in DB"

@@ -4,8 +4,10 @@ kind: Service
 metadata:
   name: "{{ template "proxy.fullname" . }}-rcon"
   namespace: {{ .Release.Namespace }}
+  {{- with .Values.rconServiceAnnotations }}
   annotations:
-{{ toYaml .Values.rconServiceAnnotations | indent 4 }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   labels:
     app: {{ template "proxy.fullname" . }}
     chart: "{{ include "chart.fullname" . }}"

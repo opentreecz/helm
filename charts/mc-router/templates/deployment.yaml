@@ -67,14 +67,14 @@ spec:
 {{- include "mc-router.envMap" (list "AUTO_SCALE_DOWN" .autoScale.down.enabled) }}
 {{- include "mc-router.envMap" (list "AUTO_SCALE_DOWN_AFTER" .autoScale.down.after) }}
             {{- if .autoScale.allowDeny }}
-{{- include "mc-router.envMap" (list "AUTO_SCALE_ALLOW_DENY" "etc/mc-router/auto-scale-allow-deny-list.json") }}
+{{- include "mc-router.envMap" (list "AUTO_SCALE_ALLOW_DENY" "/etc/mc-router/auto-scale-allow-deny-list.json") }}
             {{- end }}
 {{- include "mc-router.envMap" (list "CONNECTION_RATE_LIMIT" .connectionRateLimit) }}
 {{- include "mc-router.envMap" (list "CPU_PROFILE" .cpuProfilePath) }}
 {{- include "mc-router.envMap" (list "DEBUG" .debug.enabled) }}
 
               {{- with .defaultServer }}
-{{- include "mc-router.envMap" (list "DEFAULT" (printf "%s:%d" .host (.port | int))) }}
+{{- include "mc-router.envMap" (list "DEFAULT" (printf "%s:%d" .host (.port | default 25565 | int))) }}
               {{- end }}
 
 {{- include "mc-router.envMultilineMap" (list "MAPPING" (include "mc-router.formatMappings" .mappings)) }}
@@ -108,7 +108,7 @@ spec:
                 {{- if hasKey $value "valueFrom" }}
             - name: {{ $key }}
               valueFrom:
-                  {{- $value.valueFrom | toYaml | nindent 14 }}
+                  {{- $value.valueFrom | toYaml | nindent 16 }}
                 {{- end }}
               {{- else }}
             - name: {{ $key }}
@@ -200,5 +200,10 @@ spec:
         {{- end }}
       {{- end }}
       {{- range $key, $value := .Values.extraPodSpec }}
+      {{- if kindIs "string" $value }}
       {{ $key }}: {{ tpl $value $ }}
+      {{- else }}
+      {{ $key }}:
+        {{- tpl (toYaml $value) $ | nindent 8 }}
+      {{- end }}
       {{- end }}

@@ -1,0 +1,52 @@
+suite: minecraft-proxy extra ports
+release:
+  name: my-proxy
+  namespace: test-ns
+set:
+  minecraftProxy.extraPorts:
+    - name: vote
+      containerPort: 8192
+      service:
+        enabled: true
+        port: 8192
+      ingress:
+        enabled: true
+        hosts:
+          - name: vote.local
+tests:
+  - it: renders the extra port Service with a valid chart label
+    template: extraports-svc.yaml
+    asserts:
+      - isKind:
+          of: Service
+      - matchRegex:
+          path: metadata.labels.chart
+          pattern: ^minecraft-proxy-[0-9]
+      - equal:
+          path: spec.ports[0].targetPort
+          value: vote
+
+  - it: renders the extra port Ingress pointing at the Service
+    template: extraports-ing.yaml
+    asserts:
+      - isKind:
+          of: Ingress
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service
+          value:
+            name: my-proxy-minecraft-proxy-vote
+            port:
+              number: 8192
+
+  - it: does not fail when an extra port has no ingress block
+    template: extraports-ing.yaml
+    set:
+      minecraftProxy.extraPorts:
+        - name: vote
+          containerPort: 8192
+          service:
+            enabled: true
+            port: 8192
+    asserts:
+      - hasDocuments:
+          count: 0

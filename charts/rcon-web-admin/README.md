@@ -2,7 +2,7 @@
 
 Helm chart for [rcon-web-admin](https://github.com/rcon-web-admin/rcon-web-admin) — a web-based admin panel for game servers that support the RCON protocol (Minecraft, etc.).
 
-Uses the official `itzg/rcon-web-admin` image.
+Uses the official `itzg/rcon` image.
 
 > **Attribution:** chart originally from [itzg/minecraft-server-charts](https://github.com/itzg/minecraft-server-charts). Maintained in this repository.
 
@@ -45,10 +45,13 @@ See [`values.yaml`](./values.yaml) for the full parameter list.
 | `image.repository` | string | `docker.io/itzg/rcon` | Image repository |
 | `image.tag` | string | `""` (appVersion) | Image tag |
 | `rconWeb.password` | string | `""` | rcon-web-admin admin password |
-| `rconWeb.rconHost` | string | `""` | RCON server hostname |
+| `rconWeb.rconHost` | string | `127.0.0.1` | RCON server hostname |
 | `rconWeb.rconPort` | int | `25575` | RCON port |
 | `service.type` | string | `ClusterIP` | HTTP service type |
 | `ingress.enabled` | bool | `false` | Enable Ingress |
+| `persistence.enabled` | bool | `false` | Persist the rcon-web-admin database |
+| `persistence.accessModes` | string or list | `ReadWriteOnce` | PVC access mode(s) |
+| `persistence.existingClaim` | string | `""` | Use an existing PVC instead of creating one |
 
 ## Testing
 
@@ -61,6 +64,6 @@ helm unittest charts/rcon-web-admin
 
 ## Sources
 
-- Docker image: [itzg/rcon-web-admin](https://hub.docker.com/r/itzg/rcon)
+- Docker image: [itzg/rcon](https://hub.docker.com/r/itzg/rcon)
 - Original chart: [itzg/minecraft-server-charts](https://github.com/itzg/minecraft-server-charts)
 - Helm chart: [opentreecz/helm](https://github.com/opentreecz/helm)

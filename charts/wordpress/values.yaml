@@ -446,7 +446,7 @@ storage:
   labels: {}
   ## @param storage.selector object Selector for PVC
   selector: {}
-  ## @param storage.resourcePolicy string Resource policy of PVC (keep or delete)
+  ## @param storage.resourcePolicy string Resource policy of PVC ("keep" retains the PVC on uninstall, "" deletes it)
   resourcePolicy: keep
 
 ## @section ServiceAccount configuration
@@ -813,6 +813,8 @@ metrics:
 
     ## @section WordPress ServiceMonitor
     serviceMonitor:
+      ## @param metrics.wordpress.serviceMonitor.enabled bool Create ServiceMonitor for Prometheus
+      enabled: true
       ## @param metrics.wordpress.serviceMonitor.annotations object Annotations for the ServiceMonitor
       annotations: {}
       ## @param metrics.wordpress.serviceMonitor.labels object Labels for the ServiceMonitor
@@ -821,7 +823,7 @@ metrics:
       selector: {}
       ## @param metrics.wordpress.serviceMonitor.interval string Scrape interval
       interval: 30s
-      ## @param metrics.wordpress.serviceMonitor.namespace string Namespace for ServiceMonitor (defaults to release namespace)
+      ## @param metrics.wordpress.serviceMonitor.namespace string Namespace for ServiceMonitor (defaults to release namespace; the bearer token secret must exist in this namespace)
       namespace: ""
       ## @param metrics.wordpress.serviceMonitor.ports list Ports to scrape metrics from
       ports:

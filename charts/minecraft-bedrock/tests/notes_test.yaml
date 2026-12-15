@@ -1,0 +1,24 @@
+suite: minecraft-bedrock notes
+templates:
+  - NOTES.txt
+release:
+  name: my-mcbe
+  namespace: test-ns
+tests:
+  - it: shows the EULA error with the correct chart when eula is false
+    set:
+      minecraftServer.eula: false
+    asserts:
+      - matchRegexRaw:
+          pattern: 'ERROR: You did not agree to the EULA'
+      - matchRegexRaw:
+          pattern: 'opentree/minecraft-bedrock'
+
+  - it: does not suggest a TCP port-forward for the UDP ClusterIP service
+    set:
+      minecraftServer.eula: "TRUE"
+    asserts:
+      - notMatchRegexRaw:
+          pattern: 'kubectl port-forward \$POD_NAME'
+      - matchRegexRaw:
+          pattern: 'my-mcbe-minecraft-bedrock -o jsonpath="\{\.spec\.clusterIP\}"'

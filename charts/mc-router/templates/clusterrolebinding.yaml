@@ -10,5 +10,5 @@ roleRef:
   name: {{ include "mc-router.fullname" . }}
 subjects:
 - kind: ServiceAccount
-  name: {{ include "mc-router.fullname" . }}
+  name: {{ include "mc-router.serviceAccountName" . }}
   namespace: {{ .Release.Namespace }}

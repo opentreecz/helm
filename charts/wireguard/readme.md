@@ -9,7 +9,7 @@
 
 You can find different sample YAML files (server, client, client with full wg0.conf configuration) in the GitHub repo in the subfolder "samples".
 
-> **Note:** You have to enable the server or client mode in the values wireguard.server.enable = true or wireguard.client.enable = true. By default it is false.
+> **Note:** You have to enable the server or client mode in the values wireguard.server.enabled = true or wireguard.client.enabled = true. By default it is false.
 
 ```yaml
 # ./samples/namespace.yaml
@@ -119,7 +119,7 @@ stringData:
     .....
 ```
 ```yaml
-# ./samples/clientFullConfig.values.yaml
+# ./samples/clientFullConfig.client.values.yaml
 wireguard:
   timezone: "Europe/Berlin"
   existingSecret: "wg-config"
@@ -135,5 +135,5 @@ Install with Helm:
 ```bash
 kubectl apply -f ./samples/namespace.yaml
 kubectl apply -f ./samples/clientFullConfig.secret.yaml
-helm install wireguard-client oci://ghcr.io/slybase/charts/wireguard --values ./samples/clientFullConfig.values.yaml -n wireguard
+helm install wireguard-client oci://ghcr.io/slybase/charts/wireguard --values ./samples/clientFullConfig.client.values.yaml -n wireguard
 ```

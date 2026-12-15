@@ -46,7 +46,11 @@ See [`values.yaml`](./values.yaml) for the full parameter list.
 | `image.repository` | string | `itzg/bungeecord` | Image repository |
 | `minecraftProxy.type` | string | `BUNGEECORD` | Proxy type (BUNGEECORD, WATERFALL, VELOCITY, etc.) |
 | `minecraftProxy.serviceType` | string | `ClusterIP` | Service type |
-| `minecraftProxy.servicePort` | int | `25565` | Proxy listen port |
+| `minecraftProxy.nodePort` | int | unset | Node port for the proxy (25565) Service when `serviceType` is `NodePort` or `LoadBalancer` |
+| `image.pullPolicy` | string | `Always` | Image pull policy |
+| `imagePullSecret` | string | `""` | Name of an image pull secret |
+| `serviceAccountName` | string | unset | ServiceAccount for the pod |
+| `strategyType` | string | unset | Deployment strategy type (`Recreate` recommended with persistence) |
 | `persistence.dataDir.enabled` | bool | `false` | Persist proxy config |
 
 ## Testing

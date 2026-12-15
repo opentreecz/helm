@@ -10,10 +10,10 @@
   echo "Visit http://$NODE_IP:{{ .Values.service.ui.nodePort }} go to wg-easy Web-UI"
 {{- else if contains "LoadBalancer" .Values.service.ui.type }}
      NOTE: It may take a few minutes for the LoadBalancer IP to be available.
-           You can watch its status by running 'kubectl get --namespace {{ .Release.Namespace }} svc -w {{ include "wg-easy.fullname" . }}'
-  export SERVICE_IP=$(kubectl get svc --namespace {{ .Release.Namespace }} {{ include "wg-easy.fullname" . }} --template "{{"{{ range (index .status.loadBalancer.ingress 0) }}{{.}}{{ end }}"}}")
-  echo "Visit http://$SERVICE_IP:{{ .Values.service.ui.port }}go to wg-easy Web-UI"
+           You can watch its status by running 'kubectl get --namespace {{ .Release.Namespace }} svc -w {{ include "wg-easy.fullname" . }}-ui'
+  export SERVICE_IP=$(kubectl get svc --namespace {{ .Release.Namespace }} {{ include "wg-easy.fullname" . }}-ui --template "{{"{{ range (index .status.loadBalancer.ingress 0) }}{{.}}{{ end }}"}}")
+  echo "Visit http://$SERVICE_IP:{{ .Values.service.ui.port }} go to wg-easy Web-UI"
 {{- else if contains "ClusterIP" .Values.service.ui.type }}
-  export NODE_IP=$(kubectl get nodes --namespace {{ .Release.Namespace }} -o jsonpath="{.items[0].status.addresses[0].address}")
-  echo "Visit http://$NODE_IP:{{ .Values.service.ui.port }} go to wg-easy Web-UI"
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "wg-easy.fullname" . }}-ui {{ .Values.service.ui.port }}:{{ .Values.service.ui.port }}
+  echo "Visit http://127.0.0.1:{{ .Values.service.ui.port }} go to wg-easy Web-UI"
 {{- end }}

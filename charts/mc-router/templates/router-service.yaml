@@ -5,8 +5,10 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "mc-router.labels" . | nindent 4 }}
+  {{- with .Values.services.minecraft.annotations }}
   annotations:
-    {{- toYaml .Values.services.minecraft.annotations | nindent 4 }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   {{- with .Values.services.minecraft }}
   type: {{ .type }}

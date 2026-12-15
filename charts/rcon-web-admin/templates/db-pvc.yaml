@@ -7,7 +7,12 @@ metadata:
     {{- include "rcon-web-admin.labels" . | nindent 4 }}
 spec:
   accessModes:
-    - {{ .Values.persistence.accessMode | default "ReadWriteOnce" }}
+    {{- $accessModes := .Values.persistence.accessModes | default .Values.persistence.accessMode | default "ReadWriteOnce" }}
+    {{- if kindIs "slice" $accessModes }}
+    {{- toYaml $accessModes | nindent 4 }}
+    {{- else }}
+    - {{ $accessModes }}
+    {{- end }}
   resources:
     requests:
       storage: {{ .Values.persistence.size | default "1Gi" }}

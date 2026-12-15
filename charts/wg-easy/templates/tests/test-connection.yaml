@@ -12,7 +12,7 @@ spec:
     - name: wget
       image: busybox
       command: ['wget']
-      args: ['{{ include "wg-easy.fullname" . }}:{{ .Values.service.ui.port }}']
+      args: ['{{ include "wg-easy.fullname" . }}-ui:{{ .Values.service.ui.port }}']
   restartPolicy: Never
 ---
 apiVersion: v1
@@ -31,7 +31,7 @@ spec:
       command: ["sh", "-c"]
       args:
         - >
-          HOST='{{ include "wg-easy.fullname" . }}';
+          HOST='{{ include "wg-easy.fullname" . }}-wireguard';
           PORT='{{ .Values.service.wireguard.port }}';
           echo 'ping' | nc -u -w2 "$HOST" "$PORT";
           rc=$?;

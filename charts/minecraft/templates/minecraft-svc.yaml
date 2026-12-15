@@ -17,7 +17,7 @@ metadata:
     {{- end }}
   {{- end }}
   annotations:
-{{ toYaml .Values.serviceAnnotations | indent 4 }}
+{{ toYaml (merge (deepCopy (.Values.serviceAnnotations | default dict)) (.Values.minecraftServer.serviceAnnotations | default dict)) | indent 4 }}
 spec:
 {{- if (or (eq .Values.minecraftServer.serviceType "ClusterIP") (empty .Values.minecraftServer.serviceType)) }}
   type: ClusterIP

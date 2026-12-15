@@ -1,0 +1,251 @@
+suite: wordpress regressions
+templates:
+  - deployment.yaml
+  - service.yaml
+  - servicemonitor.yaml
+  - secret.yaml
+  - configmap.yaml
+values:
+  - ci-values.yaml
+release:
+  name: my-wp
+  namespace: test-ns
+tests:
+  - it: renders podAnnotations inside the pod template annotations
+    template: deployment.yaml
+    set:
+      podAnnotations:
+        example.com/foo: bar
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations["example.com/foo"]
+          value: bar
+      - exists:
+          path: spec.template.metadata.annotations["checksum/init-scripts"]
+
+  - it: applies metrics.apache.resources to the apache exporter sidecar
+    template: deployment.yaml
+    set:
+      metrics.apache.enabled: true
+      metrics.apache.resources:
+        limits:
+          cpu: 100m
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: metrics-apache
+      - equal:
+          path: spec.template.spec.containers[1].resources
+          value:
+            limits:
+              cpu: 100m
+
+  - it: omits resources on the apache exporter sidecar by default
+    template: deployment.yaml
+    set:
+      metrics.apache.enabled: true
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[1].resources
+
+  - it: keeps the apache exporter container port at 9117 when the service port changes
+    template: deployment.yaml
+    set:
+      metrics.apache.enabled: true
+      metrics.apache.service.ports.metrics: 9200
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[1].ports
+          content:
+            name: metrics
+            containerPort: 9117
+
+  - it: targets the named metrics port and omits an empty nodePort
+    template: service.yaml
+    documentIndex: 1
+    set:
+      metrics.apache.enabled: true
+      metrics.apache.service.type: NodePort
+    asserts:
+      - equal:
+          path: spec.ports[0].targetPort
+          value: metrics
+      - notExists:
+          path: spec.ports[0].nodePort
+
+  - it: sets the metrics nodePort when provided
+    template: service.yaml
+    documentIndex: 1
+    set:
+      metrics.apache.enabled: true
+      metrics.apache.service.type: NodePort
+      metrics.apache.service.nodePorts.metrics: 30117
+    asserts:
+      - equal:
+          path: spec.ports[0].nodePort
+          value: 30117
+
+  - it: sets WORDPRESS_DEBUG only once when wordpress.debug is true
+    template: deployment.yaml
+    set:
+      wordpress.debug: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WORDPRESS_DEBUG
+            value: "true"
+          count: 1
+
+  - it: includes the external database port in WORDPRESS_DB_HOST
+    template: deployment.yaml
+    set:
+      externalDatabase.host: db.example.com
+      externalDatabase.port: 3307
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WORDPRESS_DB_HOST
+            value: db.example.com:3307
+
+  - it: keeps an explicit host:port external database host unchanged
+    template: deployment.yaml
+    set:
+      externalDatabase.host: db.example.com:3308
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WORDPRESS_DB_HOST
+            value: db.example.com:3308
+
+  - it: renders ServiceMonitor labels and annotations
+    template: servicemonitor.yaml
+    set:
+      metrics.wordpress.enabled: true
+      metrics.wordpress.serviceMonitor.labels:
+        release: prometheus
+      metrics.wordpress.serviceMonitor.annotations:
+        example.com/note: hello
+      metrics.apache.enabled: true
+      metrics.apache.serviceMonitor.labels:
+        release: prometheus
+      metrics.apache.serviceMonitor.annotations:
+        example.com/note: hello
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.labels.release
+          value: prometheus
+      - equal:
+          path: metadata.annotations["example.com/note"]
+          value: hello
+
+  - it: places the ServiceMonitors in serviceMonitor.namespace and selects the release namespace
+    template: servicemonitor.yaml
+    set:
+      metrics.wordpress.enabled: true
+      metrics.wordpress.serviceMonitor.namespace: monitoring
+      metrics.apache.enabled: true
+      metrics.apache.serviceMonitor.namespace: monitoring
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: monitoring
+      - equal:
+          path: spec.namespaceSelector.matchNames
+          value:
+            - test-ns
+
+  - it: does not render the WordPress ServiceMonitor when serviceMonitor.enabled is false
+    template: servicemonitor.yaml
+    set:
+      metrics.wordpress.enabled: true
+      metrics.wordpress.serviceMonitor.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: uses serviceMonitor.secretKey with an existing token secret
+    template: deployment.yaml
+    set:
+      metrics.wordpress.enabled: true
+      metrics.wordpress.serviceMonitor.existingSecret: my-token
+      metrics.wordpress.serviceMonitor.secretKey: token
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SLYMETRICS_BEARER_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: my-token
+                key: token
+
+  - it: uses serviceMonitor.secretKey in the ServiceMonitor with an existing token secret
+    template: servicemonitor.yaml
+    set:
+      metrics.wordpress.enabled: true
+      metrics.wordpress.serviceMonitor.existingSecret: my-token
+      metrics.wordpress.serviceMonitor.secretKey: token
+    asserts:
+      - equal:
+          path: spec.endpoints[0].bearerTokenSecret
+          value:
+            name: my-token
+            key: token
+
+  - it: uses the chart-generated token key without an existing secret
+    template: servicemonitor.yaml
+    set:
+      metrics.wordpress.enabled: true
+      metrics.wordpress.serviceMonitor.secretKey: token
+    asserts:
+      - equal:
+          path: spec.endpoints[0].bearerTokenSecret
+          value:
+            name: my-wp-metrics-wordpress
+            key: wordpress.metrics.token
+
+  - it: omits the generated metrics token when serviceMonitor.existingSecret is set
+    template: secret.yaml
+    set:
+      metrics.wordpress.enabled: true
+      metrics.wordpress.serviceMonitor.existingSecret: my-token
+    documentSelector:
+      path: metadata.name
+      value: my-wp-metrics-wordpress
+    asserts:
+      - notExists:
+          path: data["wordpress.metrics.token"]
+      - exists:
+          path: data["wordpress.metrics.encryptionKey"]
+
+  - it: renders the generated metrics token without an existing secret
+    template: secret.yaml
+    set:
+      metrics.wordpress.enabled: true
+      metrics.wordpress.serviceMonitor.token: abc
+    documentSelector:
+      path: metadata.name
+      value: my-wp-metrics-wordpress
+    asserts:
+      - equal:
+          path: data["wordpress.metrics.token"]
+          value: YWJj
+
+  - it: does not use 'local' outside functions in the multisite rename logic
+    template: configmap.yaml
+    documentIndex: 1
+    set:
+      wordpress.init.enabled: true
+      wordpress.init.multiSites.enabled: true
+    asserts:
+      - notMatchRegex:
+          path: data["init.sh"]
+          pattern: "local (site_prefix|new_site_url)="
+      - matchRegex:
+          path: data["init.sh"]
+          pattern: "UPDATE \\$\\{RENAME_SITE_PREFIX\\}options"

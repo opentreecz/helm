@@ -1,0 +1,41 @@
+suite: mc-router rbac
+release:
+  name: my-mc-router
+  namespace: test-ns
+tests:
+  - it: binds the ClusterRole to the configured ServiceAccount name
+    template: clusterrolebinding.yaml
+    set:
+      serviceAccount.name: custom-sa
+    asserts:
+      - equal:
+          path: subjects[0].name
+          value: custom-sa
+
+  - it: binds to the default ServiceAccount when not created
+    template: clusterrolebinding.yaml
+    set:
+      serviceAccount.create: false
+    asserts:
+      - equal:
+          path: subjects[0].name
+          value: default
+
+  - it: grants statefulset scale permissions when only autoScale.down is enabled
+    template: clusterrole.yaml
+    set:
+      minecraftRouter.autoScale.down.enabled: true
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["apps"]
+            resources: ["statefulsets", "statefulsets/scale"]
+            verbs: ["watch", "list", "get", "update", "patch"]
+
+  - it: does not grant statefulset permissions by default
+    template: clusterrole.yaml
+    asserts:
+      - lengthEqual:
+          path: rules
+          count: 1

@@ -51,17 +51,17 @@ fullnameOverride: ""
 
 ## @extra hostNetwork bool Use the host's network namespace
 
-## @section Deployment strategy
+## @section StatefulSet update strategy
 ## @descriptionStart
-## NOTE: Set it to `Recreate` if you use a PersistentVolume that cannot be mounted on multiple pods.
+## NOTE: StatefulSets support `RollingUpdate` and `OnDelete` (not `Recreate`).
 ## E.g.
 ## ```yaml
 ## updateStrategy:
-##   type: Recreate
+##   type: OnDelete
 ## ```
 ## @descriptionEnd
 updateStrategy:
-  ## @param updateStrategy.type string Deployment strategy type (RollingUpdate or Recreate)
+  ## @param updateStrategy.type string StatefulSet update strategy type (RollingUpdate or OnDelete)
   type: RollingUpdate
 
 ## @section Init and Sidecar Containers

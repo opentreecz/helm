@@ -21,13 +21,13 @@
         "registry": {
           "title": "Image registry",
           "type": "string",
-          "description": "Container image registry (e.g. docker.io).",
-          "default": "docker.io"
+          "description": "Container image registry (e.g. ghcr.io).",
+          "default": "ghcr.io"
         },
         "repository": {
           "title": "Image repository",
           "type": "string",
-          "description": "Container image repository, e.g. ghcr.io/wg-easy/wg-easy."
+          "description": "Container image repository, e.g. wg-easy/wg-easy."
         },
         "pullPolicy": {
           "title": "Image pull policy",
@@ -71,15 +71,15 @@
     "updateStrategy": {
       "type": "object",
       "title": "Update Strategy",
-      "description": "Strategy for deployment updates.",
+      "description": "Strategy for StatefulSet updates.",
       "properties": {
         "type": {
           "type": "string",
           "title": "Update Strategy Type",
-          "description": "Type of update strategy (e.g. RollingUpdate or Recreate). Note: Use Recreate for PVCs that cannot be mounted by multiple pods.",
+          "description": "StatefulSet update strategy type (RollingUpdate or OnDelete).",
           "enum": [
             "RollingUpdate",
-            "Recreate"
+            "OnDelete"
           ]
         }
       }
@@ -341,6 +341,10 @@
           "value": {
             "title": "Variable value",
             "type": "string"
+          },
+          "valueFrom": {
+            "title": "Variable value source",
+            "type": "object"
           }
         },
         "required": []

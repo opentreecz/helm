@@ -20,10 +20,10 @@ You can watch for EXTERNAL-IP to populate by running:
 {{- else if contains "ClusterIP" .Values.minecraftProxy.serviceType }}
   export POD_NAME=$(kubectl get pods \
     --namespace {{ .Release.Namespace }} \
-    -l "component={{ template "proxy.fullname" . }}" \
+    -l "app={{ template "proxy.fullname" . }}" \
     -o jsonpath="{.items[0].metadata.name}")
-  kubectl port-forward $POD_NAME 25565:25565
-  echo "Point your Minecraft client at 127.0.0.1:22565"
+  kubectl port-forward --namespace {{ .Release.Namespace }} $POD_NAME 25565:25577
+  echo "Point your Minecraft client at 127.0.0.1:25565"
 
 {{- end }}
 

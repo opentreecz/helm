@@ -1,0 +1,20 @@
+suite: minecraft notes
+templates:
+  - NOTES.txt
+release:
+  name: my-mc
+  namespace: test-ns
+tests:
+  - it: selects pods by the app label in ClusterIP instructions
+    set:
+      minecraftServer.eula: "TRUE"
+    asserts:
+      - matchRegexRaw:
+          pattern: '-l "app=my-mc-minecraft"'
+
+  - it: shows the EULA error for boolean false
+    set:
+      minecraftServer.eula: false
+    asserts:
+      - matchRegexRaw:
+          pattern: "You did not agree to the EULA"

@@ -21,3 +21,110 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].image
           pattern: "itzg/bungeecord"
+
+  - it: applies serviceAccountName
+    set:
+      serviceAccountName: my-sa
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: my-sa
+
+  - it: applies imagePullSecret and image.pullPolicy
+    set:
+      imagePullSecret: regcred
+      image.pullPolicy: Never
+    asserts:
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: regcred
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Never
+
+  - it: omits the strategy unless strategyType is set
+    asserts:
+      - notExists:
+          path: spec.strategy
+
+  - it: applies strategyType
+    set:
+      strategyType: Recreate
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+
+  - it: quotes numeric jenkins values and sets JVM_XX_OPTS
+    set:
+      minecraftProxy.jenkinsJobId: 123
+      minecraftProxy.jarRevision: 4
+      minecraftProxy.jvmXXOpts: "-XX:+UseG1GC"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BUNGEE_JOB_ID
+            value: "123"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BUNGEE_JAR_REVISION
+            value: "4"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: JVM_XX_OPTS
+            value: "-XX:+UseG1GC"
+
+  - it: mounts the velocity forwarding secret at a default path
+    set:
+      minecraftProxy.velocityForwardingSecret: s3cret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: velocity-forwarding-secret
+            mountPath: /server/forwarding.secret
+            subPath: forwarding.secret
+            readOnly: true
+
+  - it: renders non-string extraPodSpec values as YAML
+    set:
+      extraPodSpec:
+        priorityClassName: my-pc
+        hostAliases:
+          - ip: 1.2.3.4
+            hostnames: [a.local]
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: my-pc
+      - equal:
+          path: spec.template.spec.hostAliases[0].ip
+          value: 1.2.3.4
+
+  - it: tolerates extraPorts without an ingress or service block
+    set:
+      minecraftProxy.extraPorts:
+        - name: vote
+          containerPort: 8192
+          service:
+            enabled: true
+            port: 8192
+        - name: other
+          containerPort: 8193
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: vote
+            containerPort: 8192
+            protocol: TCP
+      - notContains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: other
+            containerPort: 8193
+            protocol: TCP

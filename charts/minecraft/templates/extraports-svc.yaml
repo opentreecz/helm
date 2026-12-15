@@ -1,7 +1,7 @@
 {{- $minecraftFullname := include "minecraft.fullname" . }}
 {{- range .Values.minecraftServer.extraPorts }}
 {{- if and .service.enabled (not .service.embedded) }}
-{{- $serviceName := printf "%s-%s" $minecraftFullname .name }}
+{{- $serviceName := printf "%s-%s" ($minecraftFullname | trunc (int (max 1 (sub 62 (len .name))))| trimSuffix "-") .name }}
 ---
 apiVersion: v1
 kind: Service

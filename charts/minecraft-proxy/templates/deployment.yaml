@@ -11,8 +11,10 @@ metadata:
     heritage: "{{ .Release.Service }}"
 spec:
   replicas: {{ .Values.replicaCount }}
+  {{- with .Values.strategyType }}
   strategy:
-    type: {{ .Values.strategyType }}
+    type: {{ . }}
+  {{- end }}
   selector:
     matchLabels:
       app: {{ template "proxy.fullname" . }}
@@ -22,12 +24,12 @@ spec:
         app: {{ template "proxy.fullname" . }}
       annotations: {{ toYaml .Values.podAnnotations | nindent 8 }}
     spec:
-      {{- if .Values.serviceAcccoutName }}
+      {{- if .Values.serviceAccountName }}
       serviceAccountName: {{ .Values.serviceAccountName }}
       {{- end }}
-      {{- if .Values.image.pullSecret }}
+      {{- with (.Values.imagePullSecret | default .Values.image.pullSecret) }}
       imagePullSecrets:
-        - name: {{ .Values.image.pullSecret }}
+        - name: {{ . }}
       {{- end }}
       {{- if .Values.dnsPolicy }}
       dnsPolicy: {{ .Values.dnsPolicy}}
@@ -42,7 +44,7 @@ spec:
       containers:
       - name: {{ template "proxy.fullname" . }}
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-        imagePullPolicy: Always
+        imagePullPolicy: {{ .Values.image.pullPolicy | default "Always" }}
         tty: true
         stdin: true
         resources: {{ toYaml .Values.resources | nindent 10 }}
@@ -94,25 +96,29 @@ spec:
         {{- else }}
         {{- if .Values.minecraftProxy.jenkinsJobId }}
         - name: BUNGEE_JOB_ID
-          value: {{ .Values.minecraftProxy.jenkinsJobId }}
+          value: {{ .Values.minecraftProxy.jenkinsJobId | quote }}
         {{- end }}
         {{- if .Values.minecraftProxy.jenkinsBaseUrl }}
         - name: BUNGEE_BASE_URL
-          value: {{ .Values.minecraftProxy.jenkinsBaseUrl }}
+          value: {{ .Values.minecraftProxy.jenkinsBaseUrl | quote }}
         {{- end }}
         {{- if .Values.minecraftProxy.jarRevision }}
         - name: BUNGEE_JAR_REVISION
-          value: {{ .Values.minecraftProxy.jarRevision }}
+          value: {{ .Values.minecraftProxy.jarRevision | quote }}
         {{- end }}
         {{- end }}
         {{- if .Values.minecraftProxy.plugins }}
         - name: PLUGINS
-          value: {{ join "," .Values.minecraftProxy.plugins }}
+          value: {{ join "," .Values.minecraftProxy.plugins | quote }}
         {{- end }}
         - name: MEMORY
           value: {{ .Values.minecraftProxy.memory | quote }}
         - name: JVM_OPTS
           value: {{ .Values.minecraftProxy.jvmOpts | quote }}
+        {{- if .Values.minecraftProxy.jvmXXOpts }}
+        - name: JVM_XX_OPTS
+          value: {{ .Values.minecraftProxy.jvmXXOpts | quote }}
+        {{- end }}
 
         {{- if .Values.minecraftProxy.rcon.enabled }}
         - name: ENABLE_RCON
@@ -150,7 +156,7 @@ spec:
           protocol: TCP
         {{- end }}
         {{- range .Values.minecraftProxy.extraPorts }}
-        {{- if .service.enabled }}
+        {{- if dig "service" "enabled" false . }}
         - name: {{ .name }}
           containerPort: {{ .containerPort }}
           {{- if .protocol }}
@@ -172,7 +178,7 @@ spec:
         {{- end }}
         {{- if .Values.minecraftProxy.velocityForwardingSecret }}
         - name: velocity-forwarding-secret
-          mountPath: {{ .Values.minecraftProxy.velocityForwardingSecretFilePath }}
+          mountPath: {{ .Values.minecraftProxy.velocityForwardingSecretFilePath | default "/server/forwarding.secret" }}
           subPath: forwarding.secret
           readOnly: true
         {{- end }}
@@ -226,5 +232,10 @@ spec:
       tolerations: {{ toYaml .Values.tolerations | nindent 8 }}
     {{- end }}
     {{- range $key, $value := .Values.extraPodSpec }}
+    {{- if kindIs "string" $value }}
       {{ $key }}: {{ tpl $value $ }}
+    {{- else }}
+      {{ $key }}:
+        {{- tpl (toYaml $value) $ | nindent 8 }}
+    {{- end }}
     {{- end }}

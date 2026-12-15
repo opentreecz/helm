@@ -289,7 +289,7 @@ minecraftServer:
   # Options like -X that need to proceed general JVM options
   jvmXXOpts: ""
   overrideServerProperties: default
-  # DEPRECATED: use top-level rconServiceAnnotations instead
+  # DEPRECATED: use top-level serviceAnnotations instead
   serviceAnnotations: {}
   serviceType: ClusterIP
   ## Set the port used if the serviceType is NodePort

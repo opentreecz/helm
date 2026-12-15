@@ -1,0 +1,32 @@
+suite: tor-obfs4-bridge notes
+templates:
+  - NOTES.txt
+release:
+  name: my-bridge
+  namespace: test-ns
+set:
+  config.email: test@example.org
+tests:
+  - it: warns not to delete the PVC when persistence is enabled
+    asserts:
+      - matchRegexRaw:
+          pattern: "Do NOT delete the\\s+PVC"
+      - notMatchRegexRaw:
+          pattern: "persistence is disabled"
+
+  - it: warns that keys are ephemeral when persistence is disabled
+    set:
+      persistence.enabled: false
+    asserts:
+      - matchRegexRaw:
+          pattern: "persistence is disabled"
+      - notMatchRegexRaw:
+          pattern: "Do NOT delete the\\s+PVC"
+
+  - it: references the configured ports
+    set:
+      config.orPort: 9001
+      config.ptPort: 9002
+    asserts:
+      - matchRegexRaw:
+          pattern: "TCP ports 9001 \\(OR\\) and\\s+9002 \\(PT\\)"

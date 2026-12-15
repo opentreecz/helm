@@ -69,3 +69,49 @@ tests:
             port: 9002
             targetPort: ptport
             protocol: TCP
+
+  - it: sets externalTrafficPolicy for NodePort services too
+    set:
+      service.type: NodePort
+    asserts:
+      - equal:
+          path: spec.externalTrafficPolicy
+          value: Local
+
+  - it: omits externalTrafficPolicy for ClusterIP services
+    set:
+      service.type: ClusterIP
+    asserts:
+      - notExists:
+          path: spec.externalTrafficPolicy
+
+  - it: does not set nodePort by default
+    asserts:
+      - notExists:
+          path: spec.ports[0].nodePort
+      - notExists:
+          path: spec.ports[1].nodePort
+
+  - it: sets fixed nodePorts when configured
+    set:
+      service.type: NodePort
+      service.nodePorts.orPort: 30123
+      service.nodePorts.ptPort: 30133
+    asserts:
+      - equal:
+          path: spec.ports[0].nodePort
+          value: 30123
+      - equal:
+          path: spec.ports[1].nodePort
+          value: 30133
+
+  - it: ignores nodePorts for ClusterIP services
+    set:
+      service.type: ClusterIP
+      service.nodePorts.orPort: 30123
+      service.nodePorts.ptPort: 30133
+    asserts:
+      - notExists:
+          path: spec.ports[0].nodePort
+      - notExists:
+          path: spec.ports[1].nodePort

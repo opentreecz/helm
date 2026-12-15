@@ -1,0 +1,22 @@
+suite: wg-easy notes
+templates:
+  - NOTES.txt
+release:
+  name: my-wg-easy
+  namespace: test-ns
+tests:
+  - it: references the UI service for LoadBalancer
+    set:
+      service.ui.type: LoadBalancer
+    asserts:
+      - matchRegexRaw:
+          pattern: "get svc --namespace test-ns my-wg-easy-ui "
+      - notMatchRegexRaw:
+          pattern: "51821go"
+
+  - it: uses port-forward to the UI service for ClusterIP
+    set:
+      service.ui.type: ClusterIP
+    asserts:
+      - matchRegexRaw:
+          pattern: "port-forward svc/my-wg-easy-ui 51821:51821"
