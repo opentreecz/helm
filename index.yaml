@@ -3,6 +3,24 @@ entries:
   example-app:
   - apiVersion: v2
     appVersion: 1.0.0
+    created: "2026-12-15T09:42:51.545461845Z"
+    description: A starter Helm chart for deploying a generic web application on Kubernetes
+    digest: 6c544e0a75fad9af9b3ee0ea0c8af42426292d85891f94b02c07b60f5392af66
+    home: https://github.com/opentreecz/helm
+    keywords:
+    - example
+    - web
+    maintainers:
+    - name: opentreecz
+    name: example-app
+    sources:
+    - https://github.com/opentreecz/helm
+    type: application
+    urls:
+    - https://github.com/opentreecz/helm/releases/download/example-app-0.1.3/example-app-0.1.3.tgz
+    version: 0.1.3
+  - apiVersion: v2
+    appVersion: 1.0.0
     created: "2026-09-14T16:05:56.287051893Z"
     description: A starter Helm chart for deploying a generic web application on Kubernetes
     digest: b6f8430c8305c858763d61c07751ab088e57b72c97f11a695597a56437be7373
@@ -54,6 +72,48 @@ entries:
           url: https://hub.docker.com/r/itzg/mc-router
     apiVersion: v2
     appVersion: 0.21.0
+    created: "2026-12-15T09:42:51.77719659Z"
+    description: Routes Minecraft Java Edition client connections to backend servers
+      based upon the requested server address. Uses the official itzg/mc-router image.
+    digest: 136bbec42669fdb16c6c2048d60b9ed0bcefd416f712401baef0292eaef7ab88
+    home: https://github.com/opentreecz/helm
+    keywords:
+    - minecraft
+    - router
+    - game
+    - server
+    maintainers:
+    - email: tor@opentree.cz
+      name: opentreecz
+    - email: itzgeoff@gmail.com
+      name: itzg
+    - email: gtaylor@gc-taylor.com
+      name: gtaylor
+    name: mc-router
+    sources:
+    - https://github.com/itzg/mc-router
+    - https://github.com/itzg/minecraft-server-charts
+    - https://github.com/opentreecz/helm
+    type: application
+    urls:
+    - https://github.com/opentreecz/helm/releases/download/mc-router-1.5.2/mc-router-1.5.2.tgz
+    version: 1.5.2
+  - annotations:
+      artifacthub.io/images: |
+        - name: mc-router
+          image: docker.io/itzg/mc-router:latest
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: opentree Helm repository
+          url: https://github.com/opentreecz/helm/tree/main/charts/mc-router
+        - name: Original chart (itzg/minecraft-server-charts)
+          url: https://github.com/itzg/minecraft-server-charts
+        - name: mc-router source
+          url: https://github.com/itzg/mc-router
+        - name: mc-router Docker Hub
+          url: https://hub.docker.com/r/itzg/mc-router
+    apiVersion: v2
+    appVersion: 0.21.0
     created: "2026-09-14T16:28:59.928873433Z"
     description: Routes Minecraft Java Edition client connections to backend servers
       based upon the requested server address. Uses the official itzg/mc-router image.
@@ -81,6 +141,50 @@ entries:
     - https://github.com/opentreecz/helm/releases/download/mc-router-1.5.1/mc-router-1.5.1.tgz
     version: 1.5.1
   minecraft:
+  - annotations:
+      artifacthub.io/images: |
+        - name: minecraft-server
+          image: docker.io/itzg/minecraft-server:latest
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: opentree Helm repository
+          url: https://github.com/opentreecz/helm/tree/main/charts/minecraft
+        - name: Original chart (itzg/minecraft-server-charts)
+          url: https://github.com/itzg/minecraft-server-charts
+        - name: itzg/minecraft-server source
+          url: https://github.com/itzg/docker-minecraft-server
+        - name: itzg/minecraft-server Docker Hub
+          url: https://hub.docker.com/r/itzg/minecraft-server
+    apiVersion: v2
+    appVersion: 2024.6.0
+    created: "2026-12-15T09:42:51.97207067Z"
+    description: Minecraft Java Edition server using the official itzg/minecraft-server
+      image. Supports hundreds of server types (Vanilla, Paper, Forge, Fabric, etc.),
+      mods, plugins, backup via rclone, and RCON.
+    digest: dc2b1ed1b4eaeaa515d30916c505bc666c6692ca3ed81df158124ff5ee56d264
+    home: https://github.com/opentreecz/helm
+    keywords:
+    - minecraft
+    - game
+    - server
+    maintainers:
+    - email: tor@opentree.cz
+      name: opentreecz
+    - email: itzgeoff@gmail.com
+      name: itzg
+    - email: gtaylor@gc-taylor.com
+      name: gtaylor
+    - email: yannik@carbongem.com
+      name: bibz87
+    name: minecraft
+    sources:
+    - https://github.com/itzg/docker-minecraft-server
+    - https://github.com/itzg/minecraft-server-charts
+    - https://github.com/opentreecz/helm
+    type: application
+    urls:
+    - https://github.com/opentreecz/helm/releases/download/minecraft-5.2.2/minecraft-5.2.2.tgz
+    version: 5.2.2
   - annotations:
       artifacthub.io/images: |
         - name: minecraft-server
@@ -142,6 +246,48 @@ entries:
           url: https://hub.docker.com/r/itzg/minecraft-bedrock-server
     apiVersion: v2
     appVersion: 1.21.80.3
+    created: "2026-12-15T09:42:52.189639095Z"
+    description: Minecraft Bedrock Edition server using the official itzg/minecraft-bedrock-server
+      image. Supports automatic updates and cross-platform play.
+    digest: 232689bc02abc88a57144b3c37072a8bb70b6dafad500b0b59792353b30ce2f2
+    home: https://github.com/opentreecz/helm
+    keywords:
+    - minecraft
+    - bedrock
+    - game
+    - server
+    maintainers:
+    - email: tor@opentree.cz
+      name: opentreecz
+    - email: itzgeoff@gmail.com
+      name: itzg
+    - email: gtaylor@gc-taylor.com
+      name: gtaylor
+    name: minecraft-bedrock
+    sources:
+    - https://github.com/itzg/docker-minecraft-bedrock-server
+    - https://github.com/itzg/minecraft-server-charts
+    - https://github.com/opentreecz/helm
+    type: application
+    urls:
+    - https://github.com/opentreecz/helm/releases/download/minecraft-bedrock-2.9.2/minecraft-bedrock-2.9.2.tgz
+    version: 2.9.2
+  - annotations:
+      artifacthub.io/images: |
+        - name: minecraft-bedrock-server
+          image: docker.io/itzg/minecraft-bedrock-server:latest
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: opentree Helm repository
+          url: https://github.com/opentreecz/helm/tree/main/charts/minecraft-bedrock
+        - name: Original chart (itzg/minecraft-server-charts)
+          url: https://github.com/itzg/minecraft-server-charts
+        - name: itzg/minecraft-bedrock-server source
+          url: https://github.com/itzg/docker-minecraft-bedrock-server
+        - name: itzg/minecraft-bedrock-server Docker Hub
+          url: https://hub.docker.com/r/itzg/minecraft-bedrock-server
+    apiVersion: v2
+    appVersion: 1.21.80.3
     created: "2026-09-14T16:29:00.288687668Z"
     description: Minecraft Bedrock Edition server using the official itzg/minecraft-bedrock-server
       image. Supports automatic updates and cross-platform play.
@@ -169,6 +315,53 @@ entries:
     - https://github.com/opentreecz/helm/releases/download/minecraft-bedrock-2.9.1/minecraft-bedrock-2.9.1.tgz
     version: 2.9.1
   minecraft-proxy:
+  - annotations:
+      artifacthub.io/images: |
+        - name: bungeecord
+          image: docker.io/itzg/bungeecord:latest
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: opentree Helm repository
+          url: https://github.com/opentreecz/helm/tree/main/charts/minecraft-proxy
+        - name: Original chart (itzg/minecraft-server-charts)
+          url: https://github.com/itzg/minecraft-server-charts
+        - name: itzg/bungeecord source
+          url: https://github.com/itzg/docker-bungeecord
+        - name: itzg/bungeecord Docker Hub
+          url: https://hub.docker.com/r/itzg/bungeecord
+    apiVersion: v2
+    appVersion: 2024.6.0
+    created: "2026-12-15T09:42:52.39221323Z"
+    description: Minecraft proxy server supporting BungeeCord, Waterfall, Velocity,
+      and other proxy types. Uses the official itzg/bungeecord image.
+    digest: 8a4ec8a4f9f604b9e6feae66ed6266946baedcb268dacf0d956991f1f6193023
+    home: https://github.com/opentreecz/helm
+    keywords:
+    - minecraft
+    - proxy
+    - bungeecord
+    - velocity
+    - waterfall
+    - game
+    - server
+    maintainers:
+    - email: tor@opentree.cz
+      name: opentreecz
+    - email: itzgeoff@gmail.com
+      name: itzg
+    - email: hello@chipwolf.uk
+      name: chipwolf
+    - email: gtaylor@gc-taylor.com
+      name: gtaylor
+    name: minecraft-proxy
+    sources:
+    - https://github.com/itzg/docker-bungeecord
+    - https://github.com/itzg/minecraft-server-charts
+    - https://github.com/opentreecz/helm
+    type: application
+    urls:
+    - https://github.com/opentreecz/helm/releases/download/minecraft-proxy-3.10.2/minecraft-proxy-3.10.2.tgz
+    version: 3.10.2
   - annotations:
       artifacthub.io/images: |
         - name: bungeecord
@@ -293,6 +486,49 @@ entries:
   - annotations:
       artifacthub.io/images: |
         - name: rcon-web-admin
+          image: docker.io/itzg/rcon:0.14.1-1
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: opentree Helm repository
+          url: https://github.com/opentreecz/helm/tree/main/charts/rcon-web-admin
+        - name: Original chart (itzg/minecraft-server-charts)
+          url: https://github.com/itzg/minecraft-server-charts
+        - name: rcon-web-admin source
+          url: https://github.com/rcon-web-admin/rcon-web-admin
+        - name: itzg/rcon Docker Hub
+          url: https://hub.docker.com/r/itzg/rcon
+    apiVersion: v2
+    appVersion: 0.14.1-1
+    created: "2026-12-15T09:42:52.609717894Z"
+    description: Web-based RCON admin panel for game servers (Minecraft, etc.). Uses
+      the official itzg/rcon image.
+    digest: 1709f07732ebe60ae747ad967b5a21481edf499f461ca0131b47af27663b6ff9
+    home: https://github.com/opentreecz/helm
+    keywords:
+    - game
+    - server
+    - rcon
+    - minecraft
+    - admin
+    maintainers:
+    - email: tor@opentree.cz
+      name: opentreecz
+    - email: eaglesemanation@gmail.com
+      name: eaglesemanation
+    - email: itzgeoff@gmail.com
+      name: itzg
+    name: rcon-web-admin
+    sources:
+    - https://github.com/rcon-web-admin/rcon-web-admin
+    - https://github.com/itzg/minecraft-server-charts
+    - https://github.com/opentreecz/helm
+    type: application
+    urls:
+    - https://github.com/opentreecz/helm/releases/download/rcon-web-admin-1.2.3/rcon-web-admin-1.2.3.tgz
+    version: 1.2.3
+  - annotations:
+      artifacthub.io/images: |
+        - name: rcon-web-admin
           image: docker.io/itzg/rcon-web-admin:0.14.1-1
       artifacthub.io/license: Apache-2.0
       artifacthub.io/links: |
@@ -334,6 +570,33 @@ entries:
     - https://github.com/opentreecz/helm/releases/download/rcon-web-admin-1.2.2/rcon-web-admin-1.2.2.tgz
     version: 1.2.2
   tor-obfs4-bridge:
+  - apiVersion: v2
+    appVersion: 0.4.9.12-1-d13.trixie-1
+    created: "2026-12-15T09:42:52.816685808Z"
+    description: Helm chart for running a Tor obfs4 pluggable-transport bridge on
+      Kubernetes. Deploys a StatefulSet with persistent storage, a LoadBalancer Service
+      exposing the OR port and PT port, and hardened security defaults (non-root,
+      capability drop, seccomp RuntimeDefault).
+    digest: d8703dda1f3b32a7f22b5a41c350c7e5b2014cfba8d35af8dd5463bc38b13c91
+    home: https://github.com/zetneteork/docker-tor-obfs4-bridge
+    keywords:
+    - tor
+    - bridge
+    - obfs4
+    - privacy
+    - anonymity
+    - pluggable-transport
+    maintainers:
+    - email: tor@opentree.cz
+      name: opentreecz
+    name: tor-obfs4-bridge
+    sources:
+    - https://github.com/zetneteork/docker-tor-obfs4-bridge
+    - https://github.com/opentreecz/helm
+    type: application
+    urls:
+    - https://github.com/opentreecz/helm/releases/download/tor-obfs4-bridge-0.1.7/tor-obfs4-bridge-0.1.7.tgz
+    version: 0.1.7
   - apiVersion: v2
     appVersion: 0.4.9.12-1-d13.trixie-1
     created: "2026-09-16T12:08:33.208221714Z"
@@ -512,6 +775,46 @@ entries:
           url: https://wg-easy.github.io/wg-easy/latest/
     apiVersion: v2
     appVersion: 15.2.2
+    created: "2026-12-15T09:42:53.026122577Z"
+    description: Helm chart for wg-easy – a WireGuard VPN server with a web UI. Uses
+      the official ghcr.io/wg-easy/wg-easy image and supports almost any environment
+      variable as well as Init Mode.
+    digest: 1a07bfbb847af34389b88a79ddeee8f78647361705209cf70f79800a56e2c44c
+    home: https://github.com/opentreecz/helm
+    icon: https://raw.githubusercontent.com/slydlake/helm-charts/refs/heads/main/charts/wg-easy/app.png
+    keywords:
+    - wireguard
+    - vpn
+    - wg-easy
+    maintainers:
+    - email: tor@opentree.cz
+      name: opentreecz
+    - email: sly.dlake@gmail.com
+      name: slydlake
+    name: wg-easy
+    sources:
+    - https://github.com/wg-easy/wg-easy
+    - https://github.com/slydlake/helm-charts
+    - https://github.com/opentreecz/helm
+    type: application
+    urls:
+    - https://github.com/opentreecz/helm/releases/download/wg-easy-0.6.5/wg-easy-0.6.5.tgz
+    version: 0.6.5
+  - annotations:
+      artifacthub.io/category: security
+      artifacthub.io/images: |
+        - name: wg-easy
+          image: ghcr.io/wg-easy/wg-easy:15.2.2
+      artifacthub.io/license: MIT
+      artifacthub.io/links: |
+        - name: opentree Helm repository
+          url: https://github.com/opentreecz/helm/tree/main/charts/wg-easy
+        - name: Original chart (slydlake/helm-charts)
+          url: https://github.com/slydlake/helm-charts/tree/main/charts/wg-easy
+        - name: Official wg-easy documentation
+          url: https://wg-easy.github.io/wg-easy/latest/
+    apiVersion: v2
+    appVersion: 15.2.2
     created: "2026-09-14T16:29:00.872231584Z"
     description: Helm chart for wg-easy – a WireGuard VPN server with a web UI. Uses
       the official ghcr.io/wg-easy/wg-easy image and supports almost any environment
@@ -553,6 +856,45 @@ entries:
           url: https://github.com/linuxserver/docker-wireguard
     apiVersion: v2
     appVersion: 1.0.20250521-r1-ls105
+    created: "2026-12-15T09:42:53.205164695Z"
+    description: Helm chart for WireGuard using the official linuxserver/wireguard
+      image. Supports almost any environment variable and both server and client mode.
+    digest: 46e78b49dcdc19a9b92d837dfde7697651119af14fba6523df7e68c10d05bb13
+    home: https://github.com/opentreecz/helm
+    icon: https://raw.githubusercontent.com/slydlake/helm-charts/refs/heads/main/charts/wireguard/app.png
+    keywords:
+    - wireguard
+    - vpn
+    - linuxserver
+    maintainers:
+    - email: tor@opentree.cz
+      name: opentreecz
+    - email: sly.dlake@gmail.com
+      name: slydlake
+    name: wireguard
+    sources:
+    - https://github.com/linuxserver/docker-wireguard
+    - https://github.com/slydlake/helm-charts
+    - https://github.com/opentreecz/helm
+    type: application
+    urls:
+    - https://github.com/opentreecz/helm/releases/download/wireguard-0.4.5/wireguard-0.4.5.tgz
+    version: 0.4.5
+  - annotations:
+      artifacthub.io/category: security
+      artifacthub.io/images: |
+        - name: wireguard
+          image: docker.io/linuxserver/wireguard:1.0.20250521-r1-ls105
+      artifacthub.io/license: MIT
+      artifacthub.io/links: |
+        - name: opentree Helm repository
+          url: https://github.com/opentreecz/helm/tree/main/charts/wireguard
+        - name: Original chart (slydlake/helm-charts)
+          url: https://github.com/slydlake/helm-charts/tree/main/charts/wireguard
+        - name: linuxserver/wireguard Docker image
+          url: https://github.com/linuxserver/docker-wireguard
+    apiVersion: v2
+    appVersion: 1.0.20250521-r1-ls105
     created: "2026-09-14T16:29:01.077405548Z"
     description: Helm chart for WireGuard using the official linuxserver/wireguard
       image. Supports almost any environment variable and both server and client mode.
@@ -578,6 +920,79 @@ entries:
     - https://github.com/opentreecz/helm/releases/download/wireguard-0.4.4/wireguard-0.4.4.tgz
     version: 0.4.4
   wordpress:
+  - annotations:
+      artifacthub.io/category: networking
+      artifacthub.io/images: |
+        - name: wordpress
+          image: docker.io/wordpress:6.9.4-php8.3-apache
+        - name: wordpress-cli
+          image: docker.io/wordpress:cli-2.12.0-php8.3
+        - name: metrics-apache
+          image: docker.io/lusotycoon/apache-exporter:v1.0.12
+        - name: mariadb
+          image: docker.io/mariadb:12.2.2-noble
+        - name: memcached
+          image: docker.io/memcached:1.6.41
+        - name: redis
+          image: docker.io/redis:8.6.1-trixie
+        - name: valkey
+          image: docker.io/valkey/valkey:9.0.3-trixie
+      artifacthub.io/license: MIT
+      artifacthub.io/links: |
+        - name: opentree Helm repository
+          url: https://github.com/opentreecz/helm/tree/main/charts/wordpress
+        - name: Original chart (slydlake/helm-charts)
+          url: https://github.com/slydlake/helm-charts/tree/main/charts/wordpress
+        - name: Official WordPress image
+          url: https://hub.docker.com/_/wordpress
+        - name: SlyMetrics WordPress plugin
+          url: https://github.com/slydlake/slymetrics
+        - name: Apache Metrics exporter
+          url: https://github.com/Lusitaniae/apache_exporter
+    apiVersion: v2
+    appVersion: 6.9.4
+    created: "2026-12-15T09:42:53.489694254Z"
+    dependencies:
+    - condition: memcached.enabled
+      name: memcached
+      repository: oci://registry-1.docker.io/cloudpirates
+      version: 0.11.0
+    - condition: redis.enabled
+      name: redis
+      repository: oci://registry-1.docker.io/cloudpirates
+      version: 0.26.5
+    - condition: valkey.enabled
+      name: valkey
+      repository: oci://registry-1.docker.io/cloudpirates
+      version: 0.18.0
+    - condition: mariadb.enabled
+      name: mariadb
+      repository: oci://registry-1.docker.io/cloudpirates
+      version: 0.15.3
+    description: 'Helm chart for WordPress using the official docker.io/wordpress
+      image. Provides automation for installation, user management, plugin installation,
+      and Prometheus metrics. Optional subcharts: MariaDB, Redis, Valkey, Memcached.'
+    digest: 6e9e77b9b8003366a7ebd1122f71e194f31aff7872c01e57f38a25c385708b1a
+    home: https://github.com/opentreecz/helm
+    icon: https://raw.githubusercontent.com/slydlake/helm-charts/refs/heads/main/charts/wordpress/app.png
+    keywords:
+    - wordpress
+    - blog
+    - cms
+    maintainers:
+    - email: tor@opentree.cz
+      name: opentreecz
+    - email: sly.dlake@gmail.com
+      name: slydlake
+    name: wordpress
+    sources:
+    - https://github.com/docker-library/wordpress
+    - https://github.com/slydlake/helm-charts
+    - https://github.com/opentreecz/helm
+    type: application
+    urls:
+    - https://github.com/opentreecz/helm/releases/download/wordpress-3.6.12/wordpress-3.6.12.tgz
+    version: 3.6.12
   - annotations:
       artifacthub.io/category: networking
       artifacthub.io/images: |
@@ -651,4 +1066,4 @@ entries:
     urls:
     - https://github.com/opentreecz/helm/releases/download/wordpress-3.6.11/wordpress-3.6.11.tgz
     version: 3.6.11
-generated: "2026-11-21T09:05:01.222767365Z"
+generated: "2026-12-15T09:42:53.489737401Z"
