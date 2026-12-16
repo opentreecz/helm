@@ -112,6 +112,22 @@ The data PVC (`<release>-openrepo-data`) is annotated with
 `helm.sh/resource-policy: keep`, and the PostgreSQL StatefulSet PVC is not
 removed either. Delete them manually if you no longer need the data.
 
+## Docker Compose
+
+To run this application without Kubernetes, use the Compose stack in
+[`docker-compose/openrepo`](https://github.com/opentreecz/helm/tree/main/docker-compose/openrepo). It uses the same images and defaults, and
+its `.env.example` lists every value of this chart that has a Compose equivalent.
+
+```bash
+cd docker-compose/openrepo
+cp .env.example .env
+docker compose up -d
+```
+
+Set `OPENREPO_SECRET_KEY` and `POSTGRES_PASSWORD` in `.env`. The bundled PostgreSQL, Redis and beat are profiles enabled through `COMPOSE_PROFILES`; the superuser job is the `superuser` profile.
+
+See [docker-compose/README.md](https://github.com/opentreecz/helm/blob/main/docker-compose/README.md) for details.
+
 ## Configuration
 
 See [`values.yaml`](./values.yaml) for the full list.

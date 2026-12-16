@@ -67,6 +67,22 @@ helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.
 helm unittest charts/wg-easy
 ```
 
+## Docker Compose
+
+To run this application without Kubernetes, use the Compose stack in
+[`docker-compose/wg-easy`](https://github.com/opentreecz/helm/tree/main/docker-compose/wg-easy). It uses the same images and defaults, and
+its `.env.example` lists every value of this chart that has a Compose equivalent.
+
+```bash
+cd docker-compose/wg-easy
+cp .env.example .env
+docker compose up -d
+```
+
+Set `INIT_USERNAME` and `INIT_PASSWORD` in `.env`.
+
+See [docker-compose/README.md](https://github.com/opentreecz/helm/blob/main/docker-compose/README.md) for details.
+
 ## Sources
 
 - Docker image: [wg-easy/wg-easy](https://github.com/wg-easy/wg-easy)

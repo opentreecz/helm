@@ -89,6 +89,22 @@ helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.
 helm unittest charts/wordpress
 ```
 
+## Docker Compose
+
+To run this application without Kubernetes, use the Compose stack in
+[`docker-compose/wordpress`](https://github.com/opentreecz/helm/tree/main/docker-compose/wordpress). It uses the same images and defaults, and
+its `.env.example` lists every value of this chart that has a Compose equivalent.
+
+```bash
+cd docker-compose/wordpress
+cp .env.example .env
+docker compose up -d
+```
+
+Set `MARIADB_PASSWORD` and a MariaDB root password option in `.env`. MariaDB, the caches (Redis, Valkey, Memcached) and the metrics exporters are profiles enabled through `COMPOSE_PROFILES`.
+
+See [docker-compose/README.md](https://github.com/opentreecz/helm/blob/main/docker-compose/README.md) for details.
+
 ## Sources
 
 - Docker image: [docker-library/wordpress](https://github.com/docker-library/wordpress)

@@ -70,6 +70,22 @@ helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.
 helm unittest charts/minecraft
 ```
 
+## Docker Compose
+
+To run this application without Kubernetes, use the Compose stack in
+[`docker-compose/minecraft`](https://github.com/opentreecz/helm/tree/main/docker-compose/minecraft). It uses the same images and defaults, and
+its `.env.example` lists every value of this chart that has a Compose equivalent.
+
+```bash
+cd docker-compose/minecraft
+cp .env.example .env
+docker compose up -d
+```
+
+Set `EULA=TRUE` in `.env`. The mc-backup sidecar is the optional `backup` profile (`docker compose --profile backup up -d`).
+
+See [docker-compose/README.md](https://github.com/opentreecz/helm/blob/main/docker-compose/README.md) for details.
+
 ## Sources
 
 - Docker image: [itzg/docker-minecraft-server](https://github.com/itzg/docker-minecraft-server)

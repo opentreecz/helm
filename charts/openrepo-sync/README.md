@@ -210,6 +210,22 @@ The pod restarts automatically when `config`, `projects` or the API key change.
 helm uninstall openrepo-sync -n openrepo
 ```
 
+## Docker Compose
+
+To run this application without Kubernetes, use the Compose stack in
+[`docker-compose/openrepo-sync`](https://github.com/opentreecz/helm/tree/main/docker-compose/openrepo-sync). It uses the same images and defaults, and
+its `.env.example` lists every value of this chart that has a Compose equivalent.
+
+```bash
+cd docker-compose/openrepo-sync
+cp .env.example .env
+docker compose up -d
+```
+
+Set `OPENREPO_API_KEY` in `.env`. The `schedule` profile runs the scheduler (chart `mode: schedule`); `openrepo-sync-once` is the CronJob equivalent. Project definitions are read from this chart's `projects/` directory.
+
+See [docker-compose/README.md](https://github.com/opentreecz/helm/blob/main/docker-compose/README.md) for details.
+
 ## Configuration
 
 See [`values.yaml`](./values.yaml) for the full list.

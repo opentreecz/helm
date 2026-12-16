@@ -56,6 +56,22 @@ helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.
 helm unittest charts/mc-router
 ```
 
+## Docker Compose
+
+To run this application without Kubernetes, use the Compose stack in
+[`docker-compose/mc-router`](https://github.com/opentreecz/helm/tree/main/docker-compose/mc-router). It uses the same images and defaults, and
+its `.env.example` lists every value of this chart that has a Compose equivalent.
+
+```bash
+cd docker-compose/mc-router
+cp .env.example .env
+docker compose up -d
+```
+
+Create the shared network first with `docker network create mc-router`. Backends are discovered from Docker labels (`mc-router.host`) or a static `MAPPING`.
+
+See [docker-compose/README.md](https://github.com/opentreecz/helm/blob/main/docker-compose/README.md) for details.
+
 ## Sources
 
 - Docker image: [itzg/mc-router](https://github.com/itzg/mc-router)

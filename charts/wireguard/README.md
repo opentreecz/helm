@@ -65,6 +65,22 @@ helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.
 helm unittest charts/wireguard
 ```
 
+## Docker Compose
+
+To run this application without Kubernetes, use the Compose stack in
+[`docker-compose/wireguard`](https://github.com/opentreecz/helm/tree/main/docker-compose/wireguard). It uses the same images and defaults, and
+its `.env.example` lists every value of this chart that has a Compose equivalent.
+
+```bash
+cd docker-compose/wireguard
+cp .env.example .env
+docker compose up -d
+```
+
+Choose server or client mode with `COMPOSE_PROFILES` (`server` or `client`).
+
+See [docker-compose/README.md](https://github.com/opentreecz/helm/blob/main/docker-compose/README.md) for details.
+
 ## Sources
 
 - Docker image: [linuxserver/docker-wireguard](https://github.com/linuxserver/docker-wireguard)

@@ -291,6 +291,22 @@ ct install --config ct.yaml
 Unit test suites live in [`tests/`](./tests) and run automatically in CI on
 every PR and push to `main`.
 
+## Docker Compose
+
+To run this application without Kubernetes, use the Compose stack in
+[`docker-compose/tor-obfs4-bridge`](https://github.com/opentreecz/helm/tree/main/docker-compose/tor-obfs4-bridge). It uses the same images and defaults, and
+its `.env.example` lists every value of this chart that has a Compose equivalent.
+
+```bash
+cd docker-compose/tor-obfs4-bridge
+cp .env.example .env
+docker compose up -d
+```
+
+Set `EMAIL` in `.env`.
+
+See [docker-compose/README.md](https://github.com/opentreecz/helm/blob/main/docker-compose/README.md) for details.
+
 ## Source
 
 - Docker image: [zetneteork/docker-tor-obfs4-bridge](https://github.com/zetneteork/docker-tor-obfs4-bridge)

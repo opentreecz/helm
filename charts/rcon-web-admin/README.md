@@ -62,6 +62,22 @@ helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.
 helm unittest charts/rcon-web-admin
 ```
 
+## Docker Compose
+
+To run this application without Kubernetes, use the Compose stack in
+[`docker-compose/rcon-web-admin`](https://github.com/opentreecz/helm/tree/main/docker-compose/rcon-web-admin). It uses the same images and defaults, and
+its `.env.example` lists every value of this chart that has a Compose equivalent.
+
+```bash
+cd docker-compose/rcon-web-admin
+cp .env.example .env
+docker compose up -d
+```
+
+Set `RWA_PASSWORD` in `.env`. Add `compose.minecraft.yaml` to reach the minecraft stack's RCON.
+
+See [docker-compose/README.md](https://github.com/opentreecz/helm/blob/main/docker-compose/README.md) for details.
+
 ## Sources
 
 - Docker image: [itzg/rcon](https://hub.docker.com/r/itzg/rcon)
