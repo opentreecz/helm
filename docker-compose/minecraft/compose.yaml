@@ -1,0 +1,198 @@
+# Minecraft Java Edition server (Docker Compose equivalent of charts/minecraft)
+#
+# Usage:
+#   cp .env.example .env   # then set EULA=TRUE and adjust settings
+#   docker compose up -d
+#   docker compose logs -f
+#
+# Optional backup sidecar (needs ENABLE_RCON=true and RCON_PASSWORD in .env):
+#   docker compose --profile backup up -d
+#
+# Server console: docker attach minecraft  (detach with Ctrl-P Ctrl-Q)
+# RCON commands:  docker exec -i minecraft rcon-cli   (works without ENABLE_RCON on the host)
+# Image docs:     https://docker-minecraft-server.readthedocs.io/
+#                 https://github.com/itzg/docker-mc-backup
+#
+# Settings listed without "=" are passed through only when set in .env, which matches
+# the chart leaving "default"/empty values unset so the image defaults apply.
+#
+# Skipped (Kubernetes-only): Service types/NodePort/LoadBalancer, extraPorts services and
+# ingress, StatefulSet mode, init/sidecar containers, extraVolumes/extraDeploy/extraPodSpec,
+# node scheduling, existing secrets/claims, lifecycle hooks, readOnlyRootFilesystem and
+# runAsUser/fsGroup (the image drops to UID/GID itself; see MC_UID/MC_GID).
+
+name: minecraft
+
+services:
+  minecraft:
+    image: ${IMAGE:-itzg/minecraft-server}:${IMAGE_TAG:-latest}
+    container_name: minecraft
+    pull_policy: always
+    restart: unless-stopped
+    stdin_open: true
+    tty: ${TTY:-true}
+    environment:
+      - EULA=${EULA:?Set EULA=TRUE in .env to accept the Minecraft EULA (https://minecraft.net/terms)}
+      - UID=${MC_UID:-1000}
+      - GID=${MC_GID:-3000}
+      - TYPE=${TYPE:-VANILLA}
+      - VERSION=${VERSION:-LATEST}
+      - MEMORY=${MEMORY:-1024M}
+      - JVM_OPTS
+      - JVM_XX_OPTS
+      - SERVER_PORT=${SERVER_PORT:-25565}
+      # Server type specific
+      - FORGE_VERSION
+      - FORGE_INSTALLER_URL
+      - SPONGEVERSION
+      - BUKKIT_DOWNLOAD_URL
+      - SPIGOT_DOWNLOAD_URL
+      - PAPER_DOWNLOAD_URL
+      - FTB_MODPACK_ID
+      - FTB_MODPACK_VERSION_ID
+      - FTB_LEGACYJAVAFIXER
+      - CF_SERVER_MOD
+      - FABRIC_LAUNCHER_VERSION
+      - FABRIC_LOADER_VERSION
+      # Gameplay / server.properties
+      - MOTD=${MOTD:-Welcome to Minecraft on Kubernetes!}
+      - DIFFICULTY
+      - MODE
+      - FORCE_GAMEMODE
+      - HARDCORE
+      - PVP
+      - MAX_PLAYERS
+      - VIEW_DISTANCE
+      - MAX_WORLD_SIZE
+      - MAX_BUILD_HEIGHT
+      - MAX_TICK_TIME
+      - ALLOW_NETHER
+      - ANNOUNCE_PLAYER_ACHIEVEMENTS
+      - ENABLE_COMMAND_BLOCK
+      - GENERATE_STRUCTURES
+      - SPAWN_ANIMALS
+      - SPAWN_MONSTERS
+      - SPAWN_NPCS
+      - SPAWN_PROTECTION
+      - ONLINE_MODE
+      - ENFORCE_SECURE_PROFILE
+      - OVERRIDE_SERVER_PROPERTIES
+      - ICON
+      - WHITELIST
+      - OPS
+      # World
+      - LEVEL=${LEVEL:-world}
+      - SEED
+      - LEVEL_TYPE
+      - GENERATOR_SETTINGS
+      - WORLD
+      - FORCE_REDOWNLOAD
+      # Mods / plugins / packs
+      - MODPACK
+      - REMOVE_OLD_MODS
+      - MODS
+      - PLUGINS
+      - SPIGET_RESOURCES
+      - MODRINTH_PROJECTS
+      - MODRINTH_DOWNLOAD_DEPENDENCIES=${MODRINTH_DOWNLOAD_DEPENDENCIES:-none}
+      - MODRINTH_ALLOWED_VERSION_TYPE
+      - VANILLATWEAKS_SHARECODE
+      - RESOURCE_PACK
+      - RESOURCE_PACK_SHA1
+      - RESOURCE_PACK_ENFORCE
+      # AUTO_CURSEFORGE
+      - CF_API_KEY
+      - CF_PAGE_URL
+      - CF_SLUG
+      - CF_FILE_ID
+      - CF_FILENAME_MATCHER
+      - CF_EXCLUDE_MODS
+      - CF_FORCE_INCLUDE_MODS
+      - CF_EXCLUDE_INCLUDE_FILE
+      - CF_FORCE_SYNCHRONIZE
+      - CF_SET_LEVEL_FROM
+      - CF_PARALLEL_DOWNLOADS=${CF_PARALLEL_DOWNLOADS:-4}
+      - CF_OVERRIDES_SKIP_EXISTING
+      # RCON / query
+      - ENABLE_RCON=${ENABLE_RCON:-false}
+      - RCON_PORT=${RCON_PORT:-25575}
+      - RCON_PASSWORD
+      - ENABLE_QUERY
+      - QUERY_PORT
+    ports:
+      - "${HOST_PORT:-25565}:${SERVER_PORT:-25565}/tcp"
+      # Expose RCON to the host only if needed (not exposed by default):
+      # - "${RCON_HOST_PORT:-25575}:${RCON_PORT:-25575}/tcp"
+      # Query (when ENABLE_QUERY=true):
+      # - "${HOST_PORT:-25565}:${SERVER_PORT:-25565}/udp"
+    volumes:
+      - data:/data
+      - backups:/backups:ro
+    healthcheck:
+      test: ["CMD", "mc-health"]
+      interval: 5s
+      timeout: 1s
+      retries: 20
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        reservations:
+          cpus: "${CPU_RESERVATION:-0.5}"
+          memory: ${MEMORY_RESERVATION:-512m}
+
+  mc-backup:
+    image: ${BACKUP_IMAGE:-itzg/mc-backup}:${BACKUP_IMAGE_TAG:-latest}
+    container_name: minecraft-backup
+    hostname: minecraft-backup
+    profiles: [backup]
+    pull_policy: missing
+    restart: unless-stopped
+    depends_on:
+      - minecraft
+    environment:
+      - SRC_DIR=/data
+      - BACKUP_NAME=${BACKUP_NAME:-${LEVEL:-world}}
+      - INITIAL_DELAY=${BACKUP_INITIAL_DELAY:-2m}
+      - BACKUP_INTERVAL=${BACKUP_INTERVAL:-24h}
+      - PRUNE_BACKUPS_DAYS=${PRUNE_BACKUPS_DAYS:-7}
+      - PAUSE_IF_NO_PLAYERS=${PAUSE_IF_NO_PLAYERS:-false}
+      - SERVER_PORT=${SERVER_PORT:-25565}
+      - RCON_HOST=minecraft
+      - RCON_PORT=${RCON_PORT:-25575}
+      - RCON_PASSWORD
+      - RCON_RETRIES=${RCON_RETRIES:-5}
+      - RCON_RETRY_INTERVAL=${RCON_RETRY_INTERVAL:-10s}
+      - EXCLUDES=${BACKUP_EXCLUDES:-*.jar,cache,logs}
+      - BACKUP_METHOD=${BACKUP_METHOD:-tar}
+      - DEST_DIR=/backups
+      - LINK_LATEST=${LINK_LATEST:-false}
+      - TAR_COMPRESS_METHOD=${TAR_COMPRESS_METHOD:-gzip}
+      - ZSTD_PARAMETERS=${ZSTD_PARAMETERS:--3 --long=25 --single-thread}
+      # rclone method
+      - RCLONE_REMOTE
+      - RCLONE_DEST_DIR
+      - RCLONE_COMPRESS_METHOD=${RCLONE_COMPRESS_METHOD:-gzip}
+      # restic method
+      - RESTIC_REPOSITORY
+      - RESTIC_PASSWORD
+      - RESTIC_ADDITIONAL_TAGS=${RESTIC_ADDITIONAL_TAGS:-mc_backups}
+      - PRUNE_RESTIC_RETENTION=${PRUNE_RESTIC_RETENTION:---keep-daily 7 --keep-weekly 5 --keep-monthly 12 --keep-yearly 75}
+      - RESTIC_HOSTNAME=${RESTIC_HOSTNAME:-minecraft}
+    volumes:
+      - data:/data:ro
+      - backups:/backups
+      # rclone.conf for BACKUP_METHOD=rclone (or restic with an rclone: repository)
+      - ${RCLONE_CONFIG_DIR:-./rclone}:/config/rclone
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        reservations:
+          cpus: "${BACKUP_CPU_RESERVATION:-0.5}"
+          memory: ${BACKUP_MEMORY_RESERVATION:-512m}
+
+volumes:
+  data:
+  backups:

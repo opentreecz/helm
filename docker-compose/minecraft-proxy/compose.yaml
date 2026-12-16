@@ -1,0 +1,91 @@
+# Minecraft proxy: BungeeCord/Waterfall/Velocity (Docker Compose equivalent of charts/minecraft-proxy)
+#
+# Usage:
+#   cp .env.example .env   # then pick TYPE and adjust settings
+#   docker compose up -d
+#   docker compose logs -f
+#
+# Config files: the chart mounts minecraftProxy.config at configFilePath. Here, files in
+# ./config are synced into /server on every start (with ${CFG_*} placeholders replaced),
+# e.g. config/config.yml (BungeeCord/Waterfall) or config/velocity.toml. Start from
+# examples/. Without a config the image downloads default configs on first start.
+#
+# Backend servers: list them in the proxy config by container/service name, e.g.
+# "minecraft:25565". To reach docker-compose/minecraft without publishing its port, join
+# its network (start it first): COMPOSE_FILE=compose.yaml:compose.backend.yaml in .env.
+# Backends must run in proxy mode: BungeeCord/Waterfall need ONLINE_MODE=false on the
+# backend; Velocity "modern" forwarding needs the same forwarding secret on the backend
+# (Paper: proxies.velocity.secret).
+#
+# Velocity forwarding secret: set VELOCITY_FORWARDING_SECRET (read directly by Velocity
+# 3.x) or put forwarding.secret into ./config; otherwise the image generates one in /server.
+# RCON (ENABLE_RCON=true) installs an RCON plugin; set RCON_PASSWORD and publish the port
+# only if needed. Console: docker attach minecraft-proxy (detach with Ctrl-P Ctrl-Q).
+# The default configs listen on 25577; set PROXY_PORT if you change the listener/bind port.
+#
+# Skipped (Kubernetes-only): Service types/NodePort/LoadBalancer/externalIPs, extraPorts
+# services and ingress, init/sidecar containers, extraVolumes/extraPodSpec, node
+# scheduling, existing secrets/claims, serviceAccount, runAsUser/fsGroup and
+# readOnlyRootFilesystem (the image starts as root, chowns /server and drops to UID 1000).
+# minecraftProxy.onlineMode is not used by the chart templates either.
+#
+# Image docs: https://github.com/itzg/docker-bungeecord
+
+name: minecraft-proxy
+
+services:
+  minecraft-proxy:
+    image: ${IMAGE:-itzg/bungeecord}:${IMAGE_TAG:-latest}
+    container_name: minecraft-proxy
+    pull_policy: always
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+    environment:
+      UID: "1000"
+      GID: "1000"
+      TYPE: ${TYPE:-BUNGEECORD}
+      WATERFALL_VERSION: ${WATERFALL_VERSION:-latest}
+      WATERFALL_BUILD_ID: ${WATERFALL_BUILD_ID:-latest}
+      VELOCITY_VERSION: ${VELOCITY_VERSION:-1.1.0}
+      BUNGEE_JOB_ID: ${BUNGEE_JOB_ID:-lastStableBuild}
+      BUNGEE_BASE_URL:
+      BUNGEE_JAR_REVISION:
+      # Only set when used (an empty value breaks TYPE=CUSTOM)
+      BUNGEE_JAR_URL:
+      BUNGEE_JAR_FILE:
+      CUSTOM_FAMILY:
+      PLUGINS:
+      MEMORY: ${MEMORY:-512M}
+      JVM_OPTS: ${JVM_OPTS:-}
+      JVM_XX_OPTS:
+      ENABLE_RCON: ${ENABLE_RCON:-false}
+      RCON_PASSWORD:
+      VELOCITY_FORWARDING_SECRET:
+      # Port checked by the image's health.sh
+      SERVER_PORT: ${PROXY_PORT:-25577}
+    ports:
+      - "${HOST_PORT:-25565}:${PROXY_PORT:-25577}/tcp"
+      # RCON (when ENABLE_RCON=true), not exposed by default:
+      # - "${RCON_HOST_PORT:-25575}:25575/tcp"
+      # Extra plugin ports, e.g. NuVotifier:
+      # - "8192:8192/tcp"
+    volumes:
+      - data:/server
+      - ./config:/config:ro
+    healthcheck:
+      test: ["CMD", "/usr/bin/health.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        reservations:
+          cpus: "${CPU_RESERVATION:-0.5}"
+          memory: ${MEMORY_RESERVATION:-512m}
+
+volumes:
+  data:

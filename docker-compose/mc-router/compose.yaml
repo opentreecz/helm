@@ -1,0 +1,162 @@
+# mc-router (Docker Compose equivalent of charts/mc-router)
+#
+# Usage:
+#   cp .env.example .env   # then set DOCKER_GID and adjust settings
+#   docker network create mc-router   # shared network for backend servers (once)
+#   docker compose up -d
+#   docker compose logs -f
+#
+# Routing: the chart discovers backends via the Kubernetes API (IN_KUBE_CLUSTER).
+# Here the equivalent Docker discovery is used by default (IN_DOCKER=true): mc-router
+# watches the Docker socket (read-only mount) for containers labelled mc-router.host.
+# Static routes via MAPPING / DEFAULT / ROUTES_CONFIG work in addition to (or instead of)
+# discovery.
+#
+# Backend servers (e.g. docker-compose/minecraft) join the shared external network and
+# get labels; no backend port needs to be published. Add to the backend's compose file:
+#   services:
+#     minecraft:
+#       labels:
+#         mc-router.host: "mc.example.com"   # comma-separate several hostnames
+#         mc-router.port: "25565"            # backend listen port (default 25565)
+#         # mc-router.default: "true"        # use as fallback backend
+#       networks: [default, mc-router]
+#   networks:
+#     mc-router:
+#       external: true
+# Without labels, use MAPPING=mc.example.com=minecraft:25565 instead (the backend must
+# still share a network with mc-router; MC_NETWORK may also point at e.g. minecraft_default).
+#
+# Docker auto scale up/down (AUTO_SCALE_UP/DOWN) starts/stops labelled containers through
+# the socket; a :ro bind mount does not restrict the Docker API, so treat the socket as root.
+# No healthcheck: the image is distroless (no shell/curl); the chart probes GET /routes on
+# the API port. The API is published on 127.0.0.1 only (the chart creates no API Service
+# by default); set API_KEY before exposing it further.
+#
+# Settings listed without a value are passed through only when set in .env, so unset
+# values keep mc-router's defaults (as the chart omits empty values).
+# Extra variables (chart extraEnv): put KEY=value lines into ./extra.env (optional file).
+#
+# Skipped (Kubernetes-only): see the end of .env.example.
+#
+# Image docs: https://github.com/itzg/mc-router
+
+name: mc-router
+
+services:
+  mc-router:
+    image: ${IMAGE:-itzg/mc-router}:${IMAGE_TAG:-latest}
+    container_name: ${CONTAINER_NAME:-mc-router}
+    pull_policy: ${PULL_POLICY:-always}
+    restart: unless-stopped
+    user: ${RUN_AS:-}
+    read_only: ${READ_ONLY_ROOTFS:-false}
+    env_file:
+      - path: ./extra.env
+        required: false
+    environment:
+      # Listeners
+      PORT: ${ROUTER_PORT:-25565}
+      API_BINDING: ":${API_PORT:-8080}"
+      API_KEY:
+      API_ALLOWED_ORIGINS:
+      # Discovery
+      IN_DOCKER: ${IN_DOCKER:-true}
+      IN_DOCKER_SWARM: ${IN_DOCKER_SWARM:-false}
+      DOCKER_NETWORK: ${MC_NETWORK:-mc-router}
+      DOCKER_SOCKET:
+      DOCKER_TIMEOUT:
+      DOCKER_API_VERSION:
+      DOCKER_REFRESH_INTERVAL:
+      IN_KUBE_CLUSTER:
+      KUBE_CONFIG:
+      KUBE_NAMESPACE:
+      # Static routing
+      DEFAULT:
+      MAPPING:
+      ROUTES_CONFIG:
+      ROUTES_CONFIG_WATCH: ${ROUTES_CONFIG_WATCH:-false}
+      SIMPLIFY_SRV: ${SIMPLIFY_SRV:-false}
+      BACKEND_DIAL_TIMEOUT: ${BACKEND_DIAL_TIMEOUT:-2s}
+      # Auto scale
+      AUTO_SCALE_UP: ${AUTO_SCALE_UP:-false}
+      AUTO_SCALE_DOWN: ${AUTO_SCALE_DOWN:-false}
+      AUTO_SCALE_DOWN_AFTER: ${AUTO_SCALE_DOWN_AFTER:-10m}
+      AUTO_SCALE_STATUS_RESETS_DOWN_TIMER: ${AUTO_SCALE_STATUS_RESETS_DOWN_TIMER:-false}
+      AUTO_SCALE_ALLOW_DENY:
+      AUTO_SCALE_ASLEEP_MOTD:
+      AUTO_SCALE_LOADING_MOTD:
+      AUTO_SCALE_WAKE_KICK_MESSAGE:
+      AUTO_SCALE_WAKE_HOLD:
+      AUTO_SCALE_WEBHOOK_URL:
+      AUTO_SCALE_WEBHOOK_HEADERS:
+      AUTO_SCALE_WEBHOOK_TIMEOUT: ${AUTO_SCALE_WEBHOOK_TIMEOUT:-30s}
+      AUTO_SCALE_WEBHOOK_WAKE_TIMEOUT: ${AUTO_SCALE_WEBHOOK_WAKE_TIMEOUT:-60s}
+      # Client filtering / rate limit
+      CONNECTION_RATE_LIMIT: ${CONNECTION_RATE_LIMIT:-1}
+      CLIENTS_TO_ALLOW:
+      CLIENTS_TO_DENY:
+      NAT64_PREFIXES:
+      # PROXY protocol
+      USE_PROXY_PROTOCOL: ${USE_PROXY_PROTOCOL:-false}
+      RECEIVE_PROXY_PROTOCOL: ${RECEIVE_PROXY_PROTOCOL:-false}
+      DYNAMIC_PROXY_PROTOCOL: ${DYNAMIC_PROXY_PROTOCOL:-false}
+      TRUSTED_PROXIES:
+      # Metrics
+      METRICS_BACKEND: ${METRICS_BACKEND:-discard}
+      METRICS_RATE_LIMIT_PERIOD: ${METRICS_RATE_LIMIT_PERIOD:-1s}
+      RECORD_LOGINS: ${RECORD_LOGINS:-false}
+      METRICS_BACKEND_CONFIG_INFLUXDB_ADDR:
+      METRICS_BACKEND_CONFIG_INFLUXDB_DATABASE:
+      METRICS_BACKEND_CONFIG_INFLUXDB_INTERVAL: ${METRICS_BACKEND_CONFIG_INFLUXDB_INTERVAL:-1m}
+      METRICS_BACKEND_CONFIG_INFLUXDB_RETENTION_POLICY:
+      METRICS_BACKEND_CONFIG_INFLUXDB_TAGS:
+      METRICS_BACKEND_CONFIG_INFLUXDB_USERNAME:
+      METRICS_BACKEND_CONFIG_INFLUXDB_PASSWORD:
+      # Webhook notifications
+      WEBHOOK_URL:
+      WEBHOOK_HEADERS:
+      WEBHOOK_EVENTS:
+      WEBHOOK_REQUIRE_USER: ${WEBHOOK_REQUIRE_USER:-false}
+      WEBHOOK_TIMEOUT: ${WEBHOOK_TIMEOUT:-30s}
+      # ngrok
+      NGROK_TOKEN:
+      NGROK_REMOTE_ADDR:
+      # Logging / diagnostics
+      DEBUG: ${DEBUG:-false}
+      TRACE: ${TRACE:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FILE:
+      CPU_PROFILE:
+      VERSION: ${SHOW_VERSION:-false}
+      TZ:
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${HOST_PORT:-25565}:${ROUTER_PORT:-25565}/tcp"
+      - "${API_BIND_ADDRESS:-127.0.0.1}:${HOST_API_PORT:-8080}:${API_PORT:-8080}/tcp"
+    volumes:
+      - ${DOCKER_SOCKET_HOST_PATH:-/var/run/docker.sock}:/var/run/docker.sock:ro
+      # Allow/deny list and routes config files, e.g.
+      # AUTO_SCALE_ALLOW_DENY=/etc/mc-router/auto-scale-allow-deny-list.json
+      - ${CONFIG_DIR:-./config}:/etc/mc-router:${CONFIG_DIR_MODE:-ro}
+    # The image runs as non-root; grant access to the Docker socket's group
+    group_add:
+      - "${DOCKER_GID:-999}"
+    networks:
+      - mc-router
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        reservations:
+          cpus: "${CPU_RESERVATION:-0}"
+          memory: ${MEMORY_RESERVATION:-0}
+        limits:
+          cpus: "${CPU_LIMIT:-0}"
+          memory: ${MEMORY_LIMIT:-0}
+
+networks:
+  mc-router:
+    external: true
+    name: ${MC_NETWORK:-mc-router}

@@ -1,0 +1,206 @@
+# Minecraft Bedrock Edition server (Docker Compose equivalent of charts/minecraft-bedrock)
+#
+# Usage:
+#   cp .env.example .env   # then set EULA=TRUE and adjust settings
+#   docker compose up -d
+#   docker compose logs -f
+#
+# Restore mode (chart restoreMode): run a container that only sleeps, so world files
+# can be copied in/out without the server holding them in memory:
+#   docker compose stop minecraft-bedrock
+#   docker compose --profile restore up -d minecraft-bedrock-restore
+#   docker cp minecraft-bedrock-restore:/data/worlds/. ./worlds-backup/   # or the reverse
+#   docker compose --profile restore down minecraft-bedrock-restore
+#   docker compose up -d minecraft-bedrock
+#
+# Server console: docker attach minecraft-bedrock  (detach with Ctrl-P Ctrl-Q)
+# Send command:   docker exec minecraft-bedrock send-command gamerule dofiretick false
+# SSH console:    set ENABLE_SSH=true and uncomment the 2222/tcp port mapping
+# Image docs:     https://github.com/itzg/docker-minecraft-bedrock-server
+#
+# Settings listed without a value are passed through only when set in .env, so the
+# image (or the existing server.properties) keeps its own value otherwise.
+# Extra variables (chart extraEnv) can be put in extra.env (KEY=value per line);
+# values from "environment" below take precedence.
+
+name: minecraft-bedrock
+
+services:
+  minecraft-bedrock:
+    image: ${IMAGE:-itzg/minecraft-bedrock-server}:${IMAGE_TAG:-latest}
+    container_name: minecraft-bedrock
+    pull_policy: ${PULL_POLICY:-always}
+    restart: unless-stopped
+    stdin_open: true
+    tty: ${TTY:-true}
+    stop_grace_period: ${STOP_GRACE_PERIOD:-30s}
+    env_file:
+      - path: ${EXTRA_ENV_FILE:-./extra.env}
+        required: false
+    environment:
+      EULA: ${EULA:?Set EULA=TRUE in .env to accept the Minecraft EULA (https://minecraft.net/terms)}
+      # Container specific
+      VERSION: ${VERSION:-LATEST}
+      PREVIEW: ${PREVIEW:-false}
+      DIRECT_DOWNLOAD_URL:
+      DOWNLOAD_PROGRESS: ${DOWNLOAD_PROGRESS:-false}
+      PACKAGE_BACKUP_KEEP: ${PACKAGE_BACKUP_KEEP:-2}
+      UID:
+      GID:
+      TZ:
+      DEBUG: ${DEBUG:-false}
+      USE_BOX64: ${USE_BOX64:-true}
+      USE_MINECRAFT_SERVICES: ${USE_MINECRAFT_SERVICES:-true}
+      DOWNLOAD_LINKS_URL:
+      DOWNLOAD_SECONDARY_LINKS_URL:
+      PROCESSED_DOWNLOAD_LINKS_URL:
+      RESOLVE_XUID_API_URL:
+      ENABLE_BDS_V6BIND_FIX: ${ENABLE_BDS_V6BIND_FIX:-false}
+      STOP_SERVER_ANNOUNCE_DELAY:
+      STOP_SERVER_ANNOUNCE:
+      # Packs / addons
+      MC_PACK:
+      FORCE_WORLD_COPY: ${FORCE_WORLD_COPY:-false}
+      FORCE_PACK_COPY: ${FORCE_PACK_COPY:-false}
+      # SSH remote console (chart enableSSH / passwordSSH)
+      ENABLE_SSH: ${ENABLE_SSH:-false}
+      REMOTE_CONSOLE_BIND_ADDRESS:
+      RCON_PASSWORD:
+      # Server properties (chart minecraftServer.*)
+      SERVER_NAME: ${SERVER_NAME:-Dedicated Server}
+      GAMEMODE: ${GAMEMODE:-survival}
+      DIFFICULTY: ${DIFFICULTY:-easy}
+      ALLOW_CHEATS: ${ALLOW_CHEATS:-false}
+      MAX_PLAYERS: ${MAX_PLAYERS:-10}
+      ONLINE_MODE: ${ONLINE_MODE:-true}
+      VIEW_DISTANCE: ${VIEW_DISTANCE:-10}
+      TICK_DISTANCE: ${TICK_DISTANCE:-4}
+      PLAYER_IDLE_TIMEOUT: ${PLAYER_IDLE_TIMEOUT:-30}
+      MAX_THREADS: ${MAX_THREADS:-8}
+      LEVEL_NAME: ${LEVEL_NAME:-level}
+      LEVEL_TYPE: ${LEVEL_TYPE:-DEFAULT}
+      LEVEL_SEED:
+      DEFAULT_PLAYER_PERMISSION_LEVEL: ${DEFAULT_PLAYER_PERMISSION_LEVEL:-member}
+      TEXTUREPACK_REQUIRED: ${TEXTUREPACK_REQUIRED:-false}
+      EMIT_SERVER_TELEMETRY: ${EMIT_SERVER_TELEMETRY:-false}
+      ENABLE_LAN_VISIBILITY: ${ENABLE_LAN_VISIBILITY:-false}
+      SERVER_PORT: ${SERVER_PORT:-19132}
+      # Allow list / permissions
+      ALLOW_LIST:
+      ALLOW_LIST_USERS:
+      WHITE_LIST:
+      WHITE_LIST_USERS:
+      OPS:
+      MEMBERS:
+      VISITORS:
+      # Server properties (image only)
+      FORCE_GAMEMODE:
+      SERVER_PORT_V6: ${SERVER_PORT_V6:-19133}
+      SERVER_IP:
+      SERVER_UDP_PORTS:
+      TRANSPORT:
+      CONTENT_LOG_FILE_ENABLED:
+      CONTENT_LOG_LEVEL:
+      CONTENT_LOG_CONSOLE_OUTPUT_ENABLED:
+      COMPRESSION_THRESHOLD:
+      COMPRESSION_ALGORITHM:
+      SERVER_AUTHORITATIVE_MOVEMENT:
+      PLAYER_POSITION_ACCEPTANCE_THRESHOLD:
+      PLAYER_MOVEMENT_SCORE_THRESHOLD:
+      PLAYER_MOVEMENT_ACTION_DIRECTION_THRESHOLD:
+      PLAYER_MOVEMENT_DISTANCE_THRESHOLD:
+      PLAYER_MOVEMENT_DURATION_THRESHOLD_IN_MS:
+      CORRECT_PLAYER_MOVEMENT:
+      SERVER_AUTHORITATIVE_BLOCK_BREAKING:
+      SERVER_AUTHORITATIVE_BLOCK_BREAKING_PICK_RANGE_SCALAR:
+      CHAT_RESTRICTION:
+      DISABLE_PLAYER_INTERACTION:
+      CLIENT_SIDE_CHUNK_GENERATION_ENABLED:
+      BLOCK_NETWORK_IDS_ARE_HASHES:
+      DISABLE_PERSONA:
+      DISABLE_CUSTOM_SKINS:
+      SERVER_BUILD_RADIUS_RATIO:
+      OP_PERMISSION_LEVEL:
+      MSA_GAMERTAGS_ONLY:
+      ITEM_TRANSACTION_LOGGING_ENABLED:
+      # Script debugging / watchdog
+      ALLOW_OUTBOUND_SCRIPT_DEBUGGING:
+      ALLOW_INBOUND_SCRIPT_DEBUGGING:
+      FORCE_INBOUND_DEBUG_PORT:
+      SCRIPT_DEBUGGER_AUTO_ATTACH:
+      SCRIPT_DEBUGGER_AUTO_ATTACH_CONNECT_ADDRESS:
+      SCRIPT_WATCHDOG_ENABLE:
+      SCRIPT_WATCHDOG_ENABLE_EXCEPTION_HANDLING:
+      SCRIPT_WATCHDOG_ENABLE_SHUTDOWN:
+      SCRIPT_WATCHDOG_HANG_EXCEPTION:
+      SCRIPT_WATCHDOG_HANG_THRESHOLD:
+      SCRIPT_WATCHDOG_SPIKE_THRESHOLD:
+      SCRIPT_WATCHDOG_SLOW_THRESHOLD:
+      SCRIPT_WATCHDOG_MEMORY_WARNING:
+      SCRIPT_WATCHDOG_MEMORY_LIMIT:
+      # Custom server variables (config/default/variables.json)
+      VARIABLES:
+    ports:
+      # NetherNet (BDS 1.26.50+): TCP signaling on SERVER_PORT
+      - "${HOST_PORT:-19132}:${SERVER_PORT:-19132}/tcp"
+      # RakNet (TRANSPORT=raknet, older BDS) IPv4
+      - "${HOST_PORT:-19132}:${SERVER_PORT:-19132}/udp"
+      # NetherNet gameplay range; must match SERVER_UDP_PORTS (e.g. 192.168.1.10:19140-19155:19140-19155)
+      # - "${UDP_PORT_RANGE:-19140-19155}:${UDP_PORT_RANGE:-19140-19155}/udp"
+      # RakNet IPv6 (SERVER_PORT_V6)
+      # - "${HOST_PORT_V6:-19133}:${SERVER_PORT_V6:-19133}/udp"
+      # NetherNet LAN discovery (broadcast; only useful with network_mode: host)
+      # - "7551:7551/udp"
+      # SSH remote console (ENABLE_SSH=true); chart exposedPortSSH
+      # - "${SSH_HOST_PORT:-2222}:2222/tcp"
+    volumes:
+      # Named volume "data" by default; set DATA_DIR to a host path (e.g. ./data) for a bind mount
+      - ${DATA_DIR:-data}:/data
+      # Mount a pack/world archive for MC_PACK (e.g. MC_PACK=/packs/world.mcworld)
+      # - ${MC_PACK_HOST_DIR:-./packs}:/packs:ro
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "mc-monitor", "status-bedrock", "--host", "127.0.0.1", "--port", "${SERVER_PORT:-19132}"]
+      interval: ${HEALTHCHECK_INTERVAL:-10s}
+      timeout: ${HEALTHCHECK_TIMEOUT:-1s}
+      retries: ${HEALTHCHECK_RETRIES:-3}
+      start_period: ${HEALTHCHECK_START_PERIOD:-30s}
+      disable: ${HEALTHCHECK_DISABLE:-false}
+    read_only: ${READ_ONLY:-false}
+    security_opt:
+      - no-new-privileges:true
+    # Chart securityContext equivalent (optional). The image starts as root and demotes to
+    # UID/GID (or the /data owner), so dropping all capabilities requires keeping these.
+    # With user: the volume must already be owned by that user.
+    # user: "1000:3000"
+    # cap_drop:
+    #   - ALL
+    # cap_add:
+    #   - SETUID
+    #   - SETGID
+    deploy:
+      resources:
+        reservations:
+          cpus: "${CPU_RESERVATION:-0.5}"
+          memory: ${MEMORY_RESERVATION:-512m}
+        limits:
+          cpus: "${CPU_LIMIT:-0}"
+          memory: ${MEMORY_LIMIT:-2g}
+
+  # Chart restoreMode: same image and data, but only sleeps (see usage above)
+  minecraft-bedrock-restore:
+    image: ${IMAGE:-itzg/minecraft-bedrock-server}:${IMAGE_TAG:-latest}
+    container_name: minecraft-bedrock-restore
+    profiles: [restore]
+    pull_policy: ${PULL_POLICY:-always}
+    entrypoint: ["/bin/bash", "-c", "while true; do sleep 30; done"]
+    volumes:
+      - ${DATA_DIR:-data}:/data
+    healthcheck:
+      disable: true
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:

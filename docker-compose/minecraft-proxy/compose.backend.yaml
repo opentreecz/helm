@@ -1,0 +1,15 @@
+# Optional overlay: join the network of docker-compose/minecraft so backends can be
+# addressed by service name (e.g. minecraft:25565) without publishing their ports.
+# Enable with COMPOSE_FILE=compose.yaml:compose.backend.yaml in .env
+# (start the backend project first so its network exists).
+
+services:
+  minecraft-proxy:
+    networks:
+      - default
+      - backend
+
+networks:
+  backend:
+    external: true
+    name: ${BACKEND_NETWORK:-minecraft_default}

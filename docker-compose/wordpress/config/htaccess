@@ -1,0 +1,5 @@
+# BEGIN WordPress
+# The directives (lines) between "BEGIN WordPress" and "END WordPress" are
+# dynamically generated and will be automatically injected by the init container.
+# Any changes to the directives between these markers will be overwritten.
+# END WordPress

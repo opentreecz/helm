@@ -1,0 +1,6 @@
+{
+  "default-server": null,
+  "mappings": {
+    "mc.example.com": "minecraft:25565"
+  }
+}

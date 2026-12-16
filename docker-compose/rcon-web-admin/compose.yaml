@@ -1,0 +1,92 @@
+# RCON Web Admin (Docker Compose equivalent of charts/rcon-web-admin)
+#
+# Usage:
+#   cp .env.example .env   # then set RWA_PASSWORD and the RCON target
+#   docker compose up -d
+#   docker compose logs -f
+#
+# Web UI: http://localhost:${HOST_HTTP_PORT} (default http://localhost:80), log in
+#         with RWA_USERNAME / RWA_PASSWORD. The browser also connects to the
+#         websocket port, so RWA_WEBSOCKET_URL must match the host and HOST_WS_PORT
+#         you use to reach it (default ws://localhost:4327).
+#
+# Connecting to a Minecraft server's RCON (the game server needs RCON enabled and
+# a matching RCON password; never publish the RCON port to the internet):
+#   - Server in docker-compose/minecraft: set COMPOSE_FILE=compose.yaml:compose.minecraft.yaml
+#     and RWA_RCON_HOST=minecraft in .env; this joins its network (MINECRAFT_NETWORK).
+#     In its .env set ENABLE_RCON=true and RCON_PASSWORD (= RWA_RCON_PASSWORD here).
+#   - Server elsewhere: set RWA_RCON_HOST to its hostname/IP. The default
+#     host.docker.internal reaches RCON published on this Docker host.
+#
+# The chart's Role/RoleBinding only grant read access to its own Service; the app
+# never uses the Kubernetes API, so nothing is needed in Compose.
+# Skipped (Kubernetes-only): Ingress (incl. /websocket path), ServiceAccount, Role, RoleBinding.
+# Image docs: https://github.com/itzg/docker-rcon-web-admin
+#             https://github.com/rcon-web-admin/rcon-web-admin#environment-variables
+
+name: rcon-web-admin
+
+services:
+  # The image's db directory is root-owned; replaces the chart's fsGroup handling
+  volume-init:
+    image: ${INIT_IMAGE:-busybox}:${INIT_IMAGE_TAG:-1.36}
+    container_name: rcon-web-admin-volume-init
+    restart: "no"
+    user: "0:0"
+    command: ["sh", "-c", "chown -R 1000:3000 /opt/rcon-web-admin/db"]
+    volumes:
+      - db:/opt/rcon-web-admin/db
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+
+  rcon-web-admin:
+    image: ${IMAGE:-docker.io/itzg/rcon}:${IMAGE_TAG:-0.14.1-1}
+    container_name: rcon-web-admin
+    pull_policy: always
+    restart: unless-stopped
+    user: "1000:3000"
+    group_add:
+      - "2000"
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+    environment:
+      RWA_USERNAME: ${RWA_USERNAME:-admin}
+      RWA_PASSWORD: ${RWA_PASSWORD:?Set RWA_PASSWORD in .env (UI password for the initial user)}
+      RWA_ADMIN: ${RWA_ADMIN:-FALSE}
+      RWA_RCON_HOST: ${RWA_RCON_HOST:-host.docker.internal}
+      RWA_RCON_PORT: ${RWA_RCON_PORT:-25575}
+      RWA_RCON_PASSWORD: ${RWA_RCON_PASSWORD:-}
+      RWA_GAME: ${RWA_GAME:-minecraft}
+      RWA_SERVER_NAME: ${RWA_SERVER_NAME:-minecraft}
+      RWA_RESTRICT_COMMANDS: ${RWA_RESTRICT_COMMANDS:-}
+      RWA_RESTRICT_WIDGETS: ${RWA_RESTRICT_WIDGETS:-}
+      RWA_READ_ONLY_WIDGET_OPTIONS: ${RWA_READ_ONLY_WIDGET_OPTIONS:-FALSE}
+      RWA_WEB_RCON: ${RWA_WEB_RCON:-FALSE}
+      RWA_WEBSOCKET_URL: ${RWA_WEBSOCKET_URL:-ws://localhost:4327}
+      RWA_WEBSOCKET_URL_SSL: ${RWA_WEBSOCKET_URL_SSL:-wss://localhost:4327}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${HOST_HTTP_PORT:-80}:4326/tcp"
+      - "${HOST_WS_PORT:-4327}:4327/tcp"
+    volumes:
+      - db:/opt/rcon-web-admin/db
+    read_only: true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:4326/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  db:

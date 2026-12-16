@@ -1,0 +1,119 @@
+# wg-easy – WireGuard VPN with web UI (Docker Compose equivalent of charts/wg-easy)
+#
+# Usage:
+#   cp .env.example .env   # then set INIT_USERNAME, INIT_PASSWORD and INIT_HOST
+#   docker compose up -d
+#   docker compose logs -f
+#
+# Web UI:         http://<host>:51821 (HOST_PORT_UI). INSECURE=true allows plain HTTP;
+#                 put a TLS reverse proxy in front and set INSECURE=false for production.
+# Client configs: create clients in the web UI, then download the .conf or scan the QR code.
+# Host:           Linux with the WireGuard kernel module (built in since 5.6; `modprobe wireguard`).
+#                 Open UDP WG_PORT on the firewall/router.
+# INIT_* values are only applied on first start (empty volume); change them later in the UI.
+# Extra env vars (chart extraEnvVars/extraEnvVarsSecret/extraEnvVarsCM): put them in EXTRA_ENV_FILE.
+# Extra volumes, init containers, sidecars: use a compose.override.yaml.
+# Not ported (Kubernetes-only): Ingress, HPA, ServiceAccount, ServiceMonitor, helm tests
+# (full list at the end of .env.example).
+# Docs: https://wg-easy.github.io/wg-easy/latest/
+#       https://wg-easy.github.io/wg-easy/latest/advanced/config/optional-config/
+#       https://wg-easy.github.io/wg-easy/latest/advanced/config/unattended-setup/
+#       https://wg-easy.github.io/wg-easy/latest/advanced/config/external-authentication/
+
+name: wg-easy
+
+services:
+  wg-easy:
+    image: ${IMAGE:-ghcr.io/wg-easy/wg-easy}:${IMAGE_TAG:-15.2.2@sha256:cf815209439101842f81d62bb25f7d66140e4cf8c100b4de5d0e84569d38732a}
+    pull_policy: ${PULL_POLICY:-missing}
+    container_name: wg-easy
+    restart: unless-stopped
+    env_file:
+      - path: ${EXTRA_ENV_FILE:-extra.env}
+        required: false
+    environment:
+      HOST: ${HOST:-0.0.0.0}
+      PORT: ${UI_PORT:-51821}
+      INSECURE: ${INSECURE:-true}
+      DISABLE_IPV6: ${DISABLE_IPV6:-true}
+      DEBUG: ${DEBUG:-Server,WireGuard,Database,CMD}
+      EXPERIMENTAL_AWG: ${EXPERIMENTAL_AWG:-false}
+      OVERRIDE_AUTO_AWG:
+      # v15.4+
+      DISABLE_VERSION_CHECK: ${DISABLE_VERSION_CHECK:-false}
+      # v15.5+
+      WG_INTERFACE: ${WG_INTERFACE:-wg0}
+      TRUSTED_PROXIES:
+      # Unattended setup (chart: config.init.*)
+      INIT_ENABLED: ${INIT_ENABLED:-true}
+      INIT_USERNAME: ${INIT_USERNAME:?Set INIT_USERNAME (admin username) in .env}
+      INIT_PASSWORD: ${INIT_PASSWORD:?Set INIT_PASSWORD (admin password) in .env}
+      INIT_PORT: ${WG_PORT:-51820}
+      INIT_HOST: ${INIT_HOST:-vpn.example.com}
+      INIT_DNS: ${INIT_DNS:-1.1.1.1,8.8.8.8}
+      INIT_IPV4_CIDR: ${INIT_IPV4_CIDR:-10.8.0.0/24}
+      INIT_IPV6_CIDR: ${INIT_IPV6_CIDR:-2001:0DB8::/32}
+      INIT_ALLOWED_IPS:
+      # External authentication / OAuth (v15.4+)
+      OAUTH_PROVIDERS:
+      OAUTH_ALLOWED_DOMAINS:
+      OAUTH_AUTO_REGISTER: ${OAUTH_AUTO_REGISTER:-false}
+      OAUTH_AUTO_LAUNCH:
+      DISABLE_PASSWORD_AUTH: ${DISABLE_PASSWORD_AUTH:-false}
+      OAUTH_GOOGLE_CLIENT_ID:
+      OAUTH_GOOGLE_CLIENT_SECRET:
+      OAUTH_GITHUB_CLIENT_ID:
+      OAUTH_GITHUB_CLIENT_SECRET:
+      OAUTH_OIDC_NAME:
+      OAUTH_OIDC_SERVER:
+      OAUTH_OIDC_CLIENT_ID:
+      OAUTH_OIDC_CLIENT_SECRET:
+      # Deprecated, only used to migrate from v14
+      PASSWORD:
+      PASSWORD_HASH:
+    ports:
+      # wg-easy listens on INIT_PORT and advertises it to clients, so host and container port must match
+      - "${WG_BIND_ADDRESS:-}${WG_PORT:-51820}:${WG_PORT:-51820}/udp"
+      - "${UI_BIND_ADDRESS:-}${HOST_PORT_UI:-51821}:${UI_PORT:-51821}/tcp"
+    volumes:
+      - ${DATA_VOLUME:-etc_wireguard}:/etc/wireguard
+    network_mode: ${NETWORK_MODE:-bridge}
+    dns: ${DNS_SERVER:-}
+    runtime: ${RUNTIME:-runc}
+    user: ${RUN_AS_USER:-}
+    read_only: ${READ_ONLY:-false}
+    # Chart default securityContext is privileged: true; caps/sysctls match upstream compose
+    privileged: ${PRIVILEGED:-true}
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    security_opt:
+      - no-new-privileges:${NO_NEW_PRIVILEGES:-false}
+    sysctls:
+      net.ipv4.ip_forward: 1
+      net.ipv4.conf.all.src_valid_mark: 1
+      # If DISABLE_IPV6=false, also add:
+      # net.ipv6.conf.all.disable_ipv6: 0
+      # net.ipv6.conf.all.forwarding: 1
+      # net.ipv6.conf.default.forwarding: 1
+    healthcheck:
+      # Same check as the chart's liveness/readiness/startup probes
+      test: ["CMD-SHELL", "ip link show dev ${WG_INTERFACE:-wg0} | grep -s up"]
+      disable: ${HEALTHCHECK_DISABLE:-false}
+      interval: ${HEALTHCHECK_INTERVAL:-10s}
+      timeout: ${HEALTHCHECK_TIMEOUT:-1s}
+      retries: ${HEALTHCHECK_RETRIES:-3}
+      start_period: ${HEALTHCHECK_START_PERIOD:-115s}
+    deploy:
+      resources:
+        limits:
+          cpus: ${CPU_LIMIT:-0}
+          memory: ${MEMORY_LIMIT:-0}
+        reservations:
+          cpus: ${CPU_RESERVATION:-0}
+          memory: ${MEMORY_RESERVATION:-0}
+
+volumes:
+  etc_wireguard:
+    name: ${VOLUME_NAME:-wg-easy_etc_wireguard}
+    external: ${VOLUME_EXTERNAL:-false}

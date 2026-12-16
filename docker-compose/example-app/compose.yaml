@@ -1,0 +1,65 @@
+# Example web app (Docker Compose equivalent of charts/example-app)
+#
+# Usage:
+#   cp .env.example .env   # then adjust settings
+#   docker compose up -d
+#   docker compose logs -f
+#
+# Web UI: http://localhost:${HOST_PORT} (default http://localhost:80)
+# Note:   the chart defaults the tag to its appVersion (1.0.0), which is mirrored
+#         here but does not exist for nginx on Docker Hub; set IMAGE_TAG (e.g. stable).
+# Config templates: *.template files in ./templates are rendered with envsubst into
+#         /etc/nginx/conf.d on start (see NGINX_ENVSUBST_* in .env.example).
+#
+# Settings listed without "=" are passed through only when set in .env.
+# Skipped (Kubernetes-only): Ingress, HPA, ServiceAccount, helm test pod, scheduling;
+# see the end of .env.example.
+# Image docs: https://hub.docker.com/_/nginx
+
+name: example-app
+
+services:
+  example-app:
+    image: ${IMAGE:-nginx}:${IMAGE_TAG:-1.0.0}
+    container_name: ${CONTAINER_NAME:-example-app}
+    pull_policy: ${PULL_POLICY:-missing}
+    restart: unless-stopped
+    user: ${RUN_AS_USER:-}
+    environment:
+      # Entrypoint
+      - NGINX_ENTRYPOINT_QUIET_LOGS
+      - NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE
+      - NGINX_ENTRYPOINT_LOCAL_RESOLVERS
+      # Templates (envsubst)
+      - NGINX_ENVSUBST_TEMPLATE_DIR=${NGINX_ENVSUBST_TEMPLATE_DIR:-/etc/nginx/templates}
+      - NGINX_ENVSUBST_TEMPLATE_SUFFIX=${NGINX_ENVSUBST_TEMPLATE_SUFFIX:-.template}
+      - NGINX_ENVSUBST_OUTPUT_DIR=${NGINX_ENVSUBST_OUTPUT_DIR:-/etc/nginx/conf.d}
+      - NGINX_ENVSUBST_STREAM_TEMPLATE_SUFFIX=${NGINX_ENVSUBST_STREAM_TEMPLATE_SUFFIX:-.stream-template}
+      - NGINX_ENVSUBST_STREAM_OUTPUT_DIR=${NGINX_ENVSUBST_STREAM_OUTPUT_DIR:-/etc/nginx/stream-conf.d}
+      - NGINX_ENVSUBST_FILTER
+    ports:
+      - "${HOST_PORT:-80}:${CONTAINER_PORT:-80}/tcp"
+    volumes:
+      - ${NGINX_TEMPLATES_DIR:-./templates}:${NGINX_ENVSUBST_TEMPLATE_DIR:-/etc/nginx/templates}:ro
+    # Writable paths so READ_ONLY_ROOT_FS=true works
+    tmpfs:
+      - /var/cache/nginx
+      - /run
+    read_only: ${READ_ONLY_ROOT_FS:-false}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:${CONTAINER_PORT:-80}${HEALTHCHECK_PATH:-/}"]
+      disable: ${HEALTHCHECK_DISABLE:-false}
+      interval: ${HEALTHCHECK_INTERVAL:-10s}
+      timeout: ${HEALTHCHECK_TIMEOUT:-1s}
+      retries: ${HEALTHCHECK_RETRIES:-3}
+      start_period: ${HEALTHCHECK_START_PERIOD:-0s}
+    security_opt:
+      - no-new-privileges:${NO_NEW_PRIVILEGES:-true}
+    deploy:
+      resources:
+        reservations:
+          cpus: "${CPU_RESERVATION:-0}"
+          memory: ${MEMORY_RESERVATION:-0}
+        limits:
+          cpus: "${CPU_LIMIT:-0}"
+          memory: ${MEMORY_LIMIT:-0}

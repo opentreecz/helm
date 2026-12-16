@@ -16,3 +16,7 @@ charts/**/charts/
 
 # Local test output
 *.log
+
+# Docker Compose local settings
+docker-compose/**/.env
+docker-compose/wireguard/wg_confs/wg0.conf

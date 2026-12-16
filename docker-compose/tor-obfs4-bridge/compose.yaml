@@ -1,0 +1,100 @@
+# Tor obfs4 bridge (Docker Compose equivalent of charts/tor-obfs4-bridge)
+#
+# Usage:
+#   cp .env.example .env   # then set EMAIL and adjust settings
+#   docker compose up -d
+#   docker compose logs -f
+#
+# Wait for "Bootstrapped 100%" in the logs (1-2 min), then get the bridge line:
+#   docker exec tor-obfs4-bridge get-bridge-line
+# Share it or submit it at https://bridges.torproject.org/submit
+#
+# Both TCP ports must be reachable from the internet. Host and container ports are
+# kept identical because Tor advertises the port it listens on.
+# The "data" volume holds the bridge identity keys - back it up, losing it changes
+# the fingerprint and invalidates the bridge line.
+# Ports < 1024 need the obfs4proxy file capability, which no-new-privileges blocks
+# (same as allowPrivilegeEscalation: false in the chart).
+#
+# Settings listed without "=" are passed through only when set in .env.
+# Skipped (Kubernetes-only): ServiceAccount, LoadBalancer/NodePort settings,
+# scheduling; see the end of .env.example.
+# Image docs: https://github.com/zetneteork/docker-tor-obfs4-bridge
+
+name: tor-obfs4-bridge
+
+services:
+  # Equivalent of the chart's fix-volume-ownership initContainer
+  volume-init:
+    image: ${INIT_IMAGE:-busybox}:${INIT_IMAGE_TAG:-1.36}
+    container_name: ${CONTAINER_NAME:-tor-obfs4-bridge}-volume-init
+    pull_policy: ${INIT_PULL_POLICY:-missing}
+    restart: "no"
+    user: "0:0"
+    command: ["sh", "-c", "chown -R ${RUN_AS_USER:-100}:${FS_GROUP:-101} /var/lib/tor || true"]
+    volumes:
+      - data:/var/lib/tor
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+
+  tor-obfs4-bridge:
+    image: ${IMAGE:-ghcr.io/zetneteork/docker-tor-obfs4-bridge}:${IMAGE_TAG:-0.4.9.12-1-d13.trixie-1}
+    container_name: ${CONTAINER_NAME:-tor-obfs4-bridge}
+    pull_policy: ${PULL_POLICY:-always}
+    restart: unless-stopped
+    user: "${RUN_AS_USER:-100}:${RUN_AS_GROUP:-101}"
+    group_add:
+      - "${FS_GROUP:-101}"
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+    environment:
+      - OR_PORT=${OR_PORT:-2123}
+      - PT_PORT=${PT_PORT:-2133}
+      - EMAIL=${EMAIL:?Set EMAIL in .env (operator contact published in the relay descriptor)}
+      - TOR_OR_PORT_IPV4=${TOR_OR_PORT_IPV4:-1}
+      - TOR_EXITRELAY=${TOR_EXITRELAY:-0}
+      - TOR_BRIDGERELAY=${TOR_BRIDGERELAY:-1}
+      # Script path overrides (testing only)
+      - TORRC_PATH
+      - TOR_LOG_PATH
+      - PT_STATE_PATH
+    ports:
+      - "${OR_PORT:-2123}:${OR_PORT:-2123}/tcp"
+      - "${PT_PORT:-2133}:${PT_PORT:-2133}/tcp"
+    volumes:
+      - data:/var/lib/tor
+    tmpfs:
+      - /var/log/tor:uid=${RUN_AS_USER:-100},gid=${FS_GROUP:-101},mode=0755
+    read_only: ${READ_ONLY_ROOT_FS:-false}
+    # Readiness probe from the chart; the image's own pgrep healthcheck is overridden
+    healthcheck:
+      test: ["CMD", "sh", "-c", "grep -q 'Bootstrapped 100%' /var/log/tor/log"]
+      disable: ${HEALTHCHECK_DISABLE:-false}
+      interval: ${HEALTHCHECK_INTERVAL:-30s}
+      timeout: ${HEALTHCHECK_TIMEOUT:-5s}
+      retries: ${HEALTHCHECK_RETRIES:-10}
+      start_period: ${HEALTHCHECK_START_PERIOD:-60s}
+    cap_drop:
+      - ${CAP_DROP:-ALL}
+    cap_add:
+      - ${CAP_ADD:-NET_BIND_SERVICE}
+    security_opt:
+      - no-new-privileges:${NO_NEW_PRIVILEGES:-true}
+    deploy:
+      resources:
+        reservations:
+          cpus: "${CPU_RESERVATION:-0.05}"
+          memory: ${MEMORY_RESERVATION:-64m}
+        limits:
+          cpus: "${CPU_LIMIT:-0.5}"
+          memory: ${MEMORY_LIMIT:-256m}
+
+volumes:
+  data:
+    name: ${DATA_VOLUME_NAME:-tor-obfs4-bridge_data}
+    external: ${DATA_VOLUME_EXTERNAL:-false}

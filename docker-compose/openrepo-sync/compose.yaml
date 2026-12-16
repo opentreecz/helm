@@ -1,0 +1,80 @@
+# openrepo-sync (Docker Compose equivalent of charts/openrepo-sync)
+#
+# Usage:
+#   cp .env.example .env   # then set OPENREPO_API_KEY (and OPENREPO_API_URL if not local)
+#   docker compose up -d
+#   docker compose logs -f
+#
+# OpenRepo server: by default the docker-compose/openrepo stack, reached as
+#   http://openrepo:8080 over the shared "openrepo" network (start that stack first).
+#   For a remote server set OPENREPO_API_URL; the network must still exist:
+#   docker network create openrepo
+# API key: OpenRepo web UI -> user profile.
+# Projects: PROJECTS_DIR (default: the chart's bundled charts/openrepo-sync/projects);
+#   point it at your own directory to customise. Global settings: config/config.yaml.
+# Modes (chart "mode"):
+#   schedule (default): long-running "openrepo-sync" service with --schedule.
+#   cronjob: one-shot "openrepo-sync-once" service; trigger it from host cron, e.g.
+#     0 3 * * * cd /path/to/docker-compose/openrepo-sync && docker compose run --rm openrepo-sync-once
+# Dry run: docker compose run --rm openrepo-sync-once --config /config/config.yaml --projects /projects --dry-run
+# Docs:    https://github.com/opentreecz/openrepo-sync
+#
+# Skipped (Kubernetes-only): ServiceAccount, CronJob history/deadline settings.
+
+name: openrepo-sync
+
+x-openrepo-sync: &openrepo-sync
+  image: ${IMAGE:-ghcr.io/opentreecz/openrepo-sync}:${IMAGE_TAG:-v0.2.4}
+  user: "1000:1000"
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  environment:
+    OPENREPO_API_URL: ${OPENREPO_API_URL:-http://openrepo:8080}
+    OPENREPO_API_KEY: ${OPENREPO_API_KEY:?Set OPENREPO_API_KEY in .env (OpenRepo web UI -> user profile)}
+    OPENREPO_SYNC_ARCH: ${ARCH_FILTER:-amd64}
+    OPENREPO_SYNC_SCHEDULE_ENABLED: "true"
+    OPENREPO_SYNC_INTERVAL: ${SYNC_INTERVAL:-24h}
+    OPENREPO_SYNC_RUN_ON_START: ${SYNC_RUN_ON_START:-true}
+    OPENREPO_SYNC_CLEANUP_LOCAL: ${CLEANUP_LOCAL:-true}
+    OPENREPO_SYNC_CLEANUP_LOCAL_MIN_AGE: ${CLEANUP_LOCAL_MIN_AGE:-1h}
+    OPENREPO_SYNC_CLEANUP_SERVER: ${CLEANUP_SERVER:-off}
+    RUST_LOG: ${LOG_LEVEL:-info}
+    TZ: ${TZ:-UTC}
+    HOME: /home/openrepo
+  volumes:
+    - ./config/config.yaml:/config/config.yaml:ro
+    - ${PROJECTS_DIR:-../../charts/openrepo-sync/projects}:/projects:ro
+    # Download scratch space (chart: 10Gi emptyDir).
+    - tmp:/tmp
+  tmpfs:
+    - /home/openrepo:uid=1000,gid=1000,mode=0700
+  networks:
+    - openrepo
+
+services:
+  # chart mode=schedule (Deployment): built-in scheduler, interval from SYNC_INTERVAL.
+  openrepo-sync:
+    <<: *openrepo-sync
+    container_name: openrepo-sync
+    restart: unless-stopped
+    command: ["--schedule", "--config", "/config/config.yaml", "--projects", "/projects"]
+
+  # chart mode=cronjob: one-shot sync pass, run via `docker compose run --rm openrepo-sync-once`.
+  openrepo-sync-once:
+    <<: *openrepo-sync
+    container_name: openrepo-sync-once
+    profiles: ["cronjob"]
+    restart: "no"
+    command: ["--config", "/config/config.yaml", "--projects", "/projects"]
+
+networks:
+  # Created by docker-compose/openrepo (or: docker network create openrepo).
+  openrepo:
+    name: ${OPENREPO_NETWORK:-openrepo}
+    external: true
+
+volumes:
+  tmp:

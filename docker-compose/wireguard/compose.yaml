@@ -1,0 +1,80 @@
+# WireGuard (linuxserver/wireguard) (Docker Compose equivalent of charts/wireguard)
+#
+# Usage:
+#   cp .env.example .env   # choose server or client mode via COMPOSE_PROFILES and adjust settings
+#   docker compose up -d
+#   docker compose logs -f
+#
+# Server mode (COMPOSE_PROFILES=server):
+#   Peer configs are generated on first start into the "config" volume (/config/peer*/).
+#   Show a peer's config + QR code:  docker exec wireguard /app/show-peer 1   (or a peer name)
+#   Copy a config:                   docker compose cp wireguard:/config/peer1/peer1.conf .
+#   Status:                          docker exec wireguard wg show
+#   Open UDP HOST_PORT on the firewall/router.
+# Client mode (COMPOSE_PROFILES=client):
+#   cp wg_confs/wg0.conf.example wg_confs/wg0.conf and fill in keys/endpoint
+#   (equivalent of the chart's generated wg0.conf Secret). wg0.conf contains a private key: do not commit it.
+#   Status: docker exec wireguard-client wg show
+# Host: Linux with the WireGuard kernel module (built in since 5.6; `modprobe wireguard`).
+# Not ported (Kubernetes-only): HPA, ServiceAccount, helm tests, secret lookups/checksums.
+# Docs: https://github.com/linuxserver/docker-wireguard
+#       https://docs.linuxserver.io/images/docker-wireguard/
+
+name: wireguard
+
+x-wireguard: &wireguard
+  image: ${IMAGE:-docker.io/linuxserver/wireguard}:${IMAGE_TAG:-1.0.20250521-r1-ls105@sha256:fd4a95e233a90070372ccf7f488ef005932eb16ca1b0bd40afbdbb3dae9a3951}
+  restart: unless-stopped
+  # Chart runs the container privileged with NET_ADMIN
+  privileged: ${PRIVILEGED:-true}
+  cap_add:
+    - NET_ADMIN
+    # - SYS_MODULE   # only needed if the host must load the wireguard module from the container
+  sysctls:
+    net.ipv4.conf.all.src_valid_mark: 1
+  healthcheck:
+    # Same check as the chart's liveness/readiness/startup probes
+    test: ["CMD-SHELL", "ip link show dev wg0 | grep -s up"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 30s
+
+services:
+  wireguard:
+    <<: *wireguard
+    container_name: wireguard
+    profiles: [server]
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Etc/UTC}
+      SERVERURL: ${SERVERURL:-vpn.example.com}
+      # Port advertised to peers = host port
+      SERVERPORT: ${HOST_PORT:-51820}
+      PEERS: ${PEERS:-1}
+      PEERDNS: ${PEERDNS:-auto}
+      INTERNAL_SUBNET: ${INTERNAL_SUBNET:-10.13.13.0/24}
+      ALLOWEDIPS: ${ALLOWEDIPS:-}
+      PERSISTENTKEEPALIVE_PEERS: ${PERSISTENTKEEPALIVE_PEERS:-}
+      LOG_CONFS: ${LOG_CONFS:-false}
+    ports:
+      # Container always listens on 51820
+      - "${HOST_PORT:-51820}:51820/udp"
+    volumes:
+      - config:/config
+
+  wireguard-client:
+    <<: *wireguard
+    container_name: wireguard-client
+    profiles: [client]
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Etc/UTC}
+      PEERDNS: ${PEERDNS:-auto}
+    volumes:
+      - ${CLIENT_CONF_DIR:-./wg_confs}:/config/wg_confs
+
+volumes:
+  config:

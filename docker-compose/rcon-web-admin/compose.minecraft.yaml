@@ -1,0 +1,15 @@
+# Optional overlay: join the network of docker-compose/minecraft so RCON can be
+# reached by service name without publishing the RCON port.
+# Enable with COMPOSE_FILE=compose.yaml:compose.minecraft.yaml and RWA_RCON_HOST=minecraft
+# (start the minecraft project first so its network exists).
+
+services:
+  rcon-web-admin:
+    networks:
+      - default
+      - minecraft
+
+networks:
+  minecraft:
+    external: true
+    name: ${MINECRAFT_NETWORK:-minecraft_default}

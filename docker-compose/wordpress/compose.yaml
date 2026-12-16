@@ -1,0 +1,239 @@
+# WordPress (Docker Compose equivalent of charts/wordpress)
+#
+# Usage:
+#   cp .env.example .env   # then set the DB passwords (and WordPress admin settings)
+#   docker compose up -d
+#   docker compose logs -f
+#
+# URL: http://localhost:8080 (HOST_PORT); keep WORDPRESS_URL in sync with how you reach it.
+# First run: wordpress-base copies core files, writes wp-config.php (random salts) and .htaccess;
+#   wordpress-init (WP-CLI) installs/configures WordPress when WP_INIT=true. With WP_INIT=false
+#   (chart default) finish the setup with the web installer.
+# Cache: COMPOSE_PROFILES=redis (or valkey) + WP_REDIS_HOST + WP_PLUGINS=redis-cache.
+# Not reproduced: Ingress, HTTPRoute, HPA, PDB, ServiceAccount, ServiceMonitor, Grafana dashboard,
+#   helm tests, metrics (SlyMetrics plugin, Apache exporter), memcached (needs PHP extension),
+#   multisite, users, Composer packages, plugin/theme pruning.
+# Docs: https://hub.docker.com/_/wordpress
+#       https://github.com/docker-library/wordpress
+#       https://hub.docker.com/_/mariadb
+
+name: wordpress
+
+x-wordpress-env: &wordpress-env
+  WORDPRESS_DB_HOST: ${WORDPRESS_DB_HOST:-mariadb:3306}
+  WORDPRESS_DB_NAME: ${MARIADB_DATABASE:-wordpress}
+  WORDPRESS_DB_USER: ${MARIADB_USER:-wordpress}
+  WORDPRESS_DB_PASSWORD: ${MARIADB_PASSWORD:?Set MARIADB_PASSWORD in .env (openssl rand -hex 32)}
+  WORDPRESS_TABLE_PREFIX: ${WORDPRESS_TABLE_PREFIX:-wp_}
+  WORDPRESS_DEBUG: ${WORDPRESS_DEBUG:-}
+  WP_REDIS_HOST: ${WP_REDIS_HOST:-}
+  WP_REDIS_PORT: ${WP_REDIS_PORT:-6379}
+  WP_REDIS_PASSWORD: ${CACHE_PASSWORD:-}
+  WP_CACHE_KEY_SALT: ${CACHE_KEY_SALT:-}
+  # Same as the chart's configExtraInject: user config + WP_HOME/WP_SITEURL + cache constants
+  WORDPRESS_CONFIG_EXTRA: |
+    ${WORDPRESS_CONFIG_EXTRA:-}
+    define('WP_HOME', '${WORDPRESS_URL:-http://localhost:8080}');
+    define('WP_SITEURL', '${WORDPRESS_URL:-http://localhost:8080}');
+    if (getenv('WP_REDIS_HOST')) {
+      if (!defined('WP_CACHE')) { define('WP_CACHE', true); }
+      define('WP_REDIS_HOST', getenv('WP_REDIS_HOST'));
+      define('WP_REDIS_PORT', (int) getenv('WP_REDIS_PORT'));
+      if (getenv('WP_REDIS_PASSWORD')) { define('WP_REDIS_PASSWORD', getenv('WP_REDIS_PASSWORD')); }
+      if (getenv('WP_CACHE_KEY_SALT')) { define('WP_CACHE_KEY_SALT', getenv('WP_CACHE_KEY_SALT')); }
+    }
+
+services:
+  mariadb:
+    image: ${MARIADB_IMAGE:-docker.io/mariadb}:${MARIADB_IMAGE_TAG:-12.2.2-noble@sha256:e16f61b8f6ed25111adbb1c5c19bbc2904efc8ed14029999af0cbe1c7ae18bf1}
+    container_name: wordpress-mariadb
+    pull_policy: missing
+    restart: unless-stopped
+    user: "999:999"
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Set MARIADB_ROOT_PASSWORD in .env (openssl rand -hex 32)}
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-wordpress}
+      MARIADB_USER: ${MARIADB_USER:-wordpress}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?Set MARIADB_PASSWORD in .env (openssl rand -hex 32)}
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: ${MARIADB_MEMORY_LIMIT:-1g}
+
+  # Init container 1: core files, wp-config.php, MU-plugins, .htaccess
+  wordpress-base:
+    image: ${IMAGE:-docker.io/wordpress}:${IMAGE_TAG:-6.9.4-php8.3-apache}
+    container_name: wordpress-base
+    pull_policy: missing
+    restart: "no"
+    user: "33:33"
+    read_only: true
+    entrypoint: ["bash", "/scripts/base.sh"]
+    volumes:
+      - wordpress-data:/var/www/html
+      - ./config/scripts:/scripts:ro
+      - ./config/htaccess:/configfiles/htaccess:ro
+      - ./config/wordpress-rewrite-rules.txt:/configfiles/wordpress-rewrite-rules.txt:ro
+      - ./config/mu-plugins:/mu-plugins:ro
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Init container 2: WP-CLI install/configuration (wordpress.init.*)
+  wordpress-init:
+    image: ${INIT_IMAGE:-docker.io/wordpress}:${INIT_IMAGE_TAG:-cli-2.12.0-php8.3}
+    container_name: wordpress-init
+    pull_policy: missing
+    restart: "no"
+    user: "33:33"
+    read_only: true
+    entrypoint: ["bash", "/scripts/init.sh"]
+    environment:
+      <<: *wordpress-env
+      WP_CLI_CACHE_DIR: /tmp/wp-cli-cache
+      WP_INIT: ${WP_INIT:-false}
+      WP_URL: ${WORDPRESS_URL:-http://localhost:8080}
+      WP_TITLE: ${WP_TITLE:-}
+      WP_ADMIN_USER: ${WP_ADMIN_USER:-}
+      WP_ADMIN_PASSWORD: ${WP_ADMIN_PASSWORD:-}
+      WP_ADMIN_EMAIL: ${WP_ADMIN_EMAIL:-}
+      WP_ADMIN_FIRSTNAME: ${WP_ADMIN_FIRSTNAME:-}
+      WP_ADMIN_LASTNAME: ${WP_ADMIN_LASTNAME:-}
+      WP_LOCALE: ${WP_LOCALE:-}
+      WP_PERMALINK_STRUCTURE: ${WP_PERMALINK_STRUCTURE:-postName}
+      WP_PLUGINS: ${WP_PLUGINS:-}
+      WP_PLUGINS_ACTIVATE: ${WP_PLUGINS_ACTIVATE:-true}
+      WP_THEMES: ${WP_THEMES:-}
+      WP_THEME_ACTIVE: ${WP_THEME_ACTIVE:-}
+    volumes:
+      - wordpress-data:/var/www/html
+      - ./config/scripts:/scripts:ro
+      - ./config/scripts/custom-init.sh:/custom-init.sh:ro
+    tmpfs:
+      - /tmp
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      wordpress-base:
+        condition: service_completed_successfully
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  wordpress:
+    image: ${IMAGE:-docker.io/wordpress}:${IMAGE_TAG:-6.9.4-php8.3-apache}
+    container_name: wordpress
+    pull_policy: missing
+    restart: unless-stopped
+    user: "33:33"
+    read_only: true
+    environment:
+      <<: *wordpress-env
+      APACHE_SERVER_NAME: ${APACHE_SERVER_NAME:-localhost}
+    ports:
+      - "${HOST_PORT:-8080}:8080"
+    volumes:
+      - wordpress-data:/var/www/html
+      - ./config/apache/000-default.conf:/etc/apache2/sites-enabled/000-default.conf:ro
+      - ./config/apache/00-servername-global.conf:/etc/apache2/conf-enabled/00-servername-global.conf:ro
+      - ./config/apache/ports.conf:/etc/apache2/ports.conf:ro
+      - ./config/php/custom.ini:/usr/local/etc/php/conf.d/custom.ini:ro
+    tmpfs:
+      - /tmp
+      - /var/run
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      wordpress-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/wp-login.php"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: ${MEMORY_LIMIT:-1g}
+
+  # Optional object cache (profile "redis"); set WP_REDIS_HOST=redis
+  redis:
+    profiles: ["redis"]
+    image: ${REDIS_IMAGE:-docker.io/redis}:${REDIS_IMAGE_TAG:-8.6.1-trixie}
+    container_name: wordpress-redis
+    pull_policy: missing
+    restart: unless-stopped
+    user: "999:999"
+    command: redis-server --appendonly yes ${CACHE_PASSWORD:+--requirepass ${CACHE_PASSWORD}}
+    environment:
+      REDISCLI_AUTH: ${CACHE_PASSWORD:-}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: ${REDIS_MEMORY_LIMIT:-128m}
+
+  # Optional object cache (profile "valkey"); set WP_REDIS_HOST=valkey
+  valkey:
+    profiles: ["valkey"]
+    image: ${VALKEY_IMAGE:-docker.io/valkey/valkey}:${VALKEY_IMAGE_TAG:-9.0.3-trixie}
+    container_name: wordpress-valkey
+    pull_policy: missing
+    restart: unless-stopped
+    user: "999:1000"
+    command: valkey-server --appendonly yes ${CACHE_PASSWORD:+--requirepass ${CACHE_PASSWORD}}
+    environment:
+      VALKEYCLI_AUTH: ${CACHE_PASSWORD:-}
+      REDISCLI_AUTH: ${CACHE_PASSWORD:-}
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: ${VALKEY_MEMORY_LIMIT:-64m}
+
+volumes:
+  wordpress-data:
+  mariadb-data:
+  redis-data:
+  valkey-data:

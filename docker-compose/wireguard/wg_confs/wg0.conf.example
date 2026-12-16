@@ -1,0 +1,18 @@
+# Client config template (mirrors the wg0.conf Secret rendered by charts/wireguard in client mode).
+# Copy to wg0.conf and fill in values from the server's peer config. Do not commit wg0.conf.
+[Interface]
+PrivateKey = <peer private key>
+Address = 10.13.13.2/24
+DNS = 1.1.1.1, 2606:4700:4700::1111
+MTU = 1420
+# PreUp = 
+# PostUp = 
+# PreDown = 
+# PostDown = 
+
+[Peer]
+PublicKey = <server public key>
+PresharedKey = <preshared key>
+AllowedIPs = 0.0.0.0/0, ::0/0
+PersistentKeepAlive = 25
+Endpoint = vpn.example.com:51820

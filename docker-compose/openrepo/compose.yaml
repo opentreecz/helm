@@ -1,0 +1,229 @@
+# OpenRepo (Docker Compose equivalent of charts/openrepo)
+#
+# Usage:
+#   cp .env.example .env   # then set OPENREPO_SECRET_KEY and POSTGRES_PASSWORD
+#   docker compose up -d
+#   docker compose logs -f
+#
+# Web UI / repos: http://localhost:8080 (HOST_PORT). Migrations run when django starts.
+# Admin user:     set SUPERUSER_PASSWORD in .env, then run the one-shot job:
+#                   docker compose --profile superuser up superuser
+#                 or create one interactively:
+#                   docker compose exec django /app/django/manage.py createsuperuser
+# openrepo-sync:  nginx joins the "openrepo" network (SHARED_NETWORK) as host
+#                 "openrepo", so docker-compose/openrepo-sync reaches http://openrepo:8080.
+# Docs:           https://github.com/opentreecz/openrepo
+#
+# The chart's single pod (nginx + django + worker) is split into three services
+# sharing the "data" volume; nginx proxies to the "django" service.
+# Skipped (Kubernetes-only): Ingress, ServiceAccount, helm test, external DB/Redis
+# toggles (edit OPENREPO_PG_* / OPENREPO_REDIS_URL below to use them).
+
+name: openrepo
+
+x-openrepo-image: &openrepo-image ${IMAGE:-ghcr.io/opentreecz/openrepo}:${IMAGE_TAG:-2.11.0}
+
+# Environment shared by django, worker, beat and superuser (openrepo.env in _helpers.tpl).
+# Add further OPENREPO_* settings here, e.g. OPENREPO_CLEANUP_INTERVAL: "86400".
+x-openrepo-env: &openrepo-env
+  OPENREPO_SECRET_KEY: ${OPENREPO_SECRET_KEY:?Set OPENREPO_SECRET_KEY in .env (openssl rand -hex 32)}
+  OPENREPO_DB_TYPE: postgresql
+  OPENREPO_PG_HOSTNAME: postgresql
+  OPENREPO_PG_PORT: "5432"
+  OPENREPO_PG_DATABASE: ${POSTGRES_DB:-openrepo}
+  OPENREPO_PG_USERNAME: ${POSTGRES_USER:-openrepo}
+  OPENREPO_PG_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (openssl rand -hex 16)}
+  OPENREPO_REDIS_URL: redis://redis:6379/0
+  OPENREPO_DOMAIN: ${OPENREPO_DOMAIN:-localhost:8080}
+  OPENREPO_ALLOWED_HOSTS: ${OPENREPO_ALLOWED_HOSTS:-openrepo,nginx}
+  OPENREPO_CSRF_TRUSTED_ORIGINS: ${OPENREPO_CSRF_TRUSTED_ORIGINS:-}
+  OPENREPO_DEBUG: ${OPENREPO_DEBUG:-FALSE}
+  OPENREPO_LOGLEVEL: ${OPENREPO_LOGLEVEL:-INFO}
+  OPENREPO_MAX_UPLOAD_SIZE: ${OPENREPO_MAX_UPLOAD_SIZE:-2147483648}
+
+services:
+  postgresql:
+    image: ${POSTGRES_IMAGE:-postgres}:${POSTGRES_IMAGE_TAG:-16-alpine}
+    container_name: openrepo-postgresql
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-openrepo}
+      POSTGRES_DB: ${POSTGRES_DB:-openrepo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (openssl rand -hex 16)}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgresql:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+
+  redis:
+    image: ${REDIS_IMAGE:-redis}:${REDIS_IMAGE_TAG:-7-alpine}
+    container_name: openrepo-redis
+    restart: unless-stopped
+    # Pure Celery broker: no persistence.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    user: "999:999"
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /data:uid=999,gid=999
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+
+  # gunicorn API; run_openrepoweb applies migrations first.
+  django:
+    image: *openrepo-image
+    container_name: openrepo-django
+    restart: unless-stopped
+    command: ["run_openrepoweb"]
+    environment:
+      <<: *openrepo-env
+    volumes:
+      - data:/var/lib/openrepo
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/app/django/manage.py", "migrate", "--check"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    security_opt:
+      - no-new-privileges:true
+
+  worker:
+    image: *openrepo-image
+    container_name: openrepo-worker
+    restart: unless-stopped
+    working_dir: /app/django
+    command:
+      - sh
+      - -c
+      - exec celery -A openrepo worker -l "$$OPENREPO_LOGLEVEL" --concurrency="$$OPENREPO_WORKER_CONCURRENCY"
+    environment:
+      <<: *openrepo-env
+      OPENREPO_WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+    volumes:
+      - data:/var/lib/openrepo
+    depends_on:
+      django:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A openrepo inspect ping -d celery@$$HOSTNAME >/dev/null 2>&1"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+    security_opt:
+      - no-new-privileges:true
+
+  # Celery beat (periodic tasks); must be a single instance.
+  beat:
+    image: *openrepo-image
+    container_name: openrepo-beat
+    restart: unless-stopped
+    working_dir: /app/django
+    command:
+      - sh
+      - -c
+      - exec celery -A openrepo beat -l "$$OPENREPO_LOGLEVEL" --schedule=/tmp/celerybeat-schedule
+    environment:
+      <<: *openrepo-env
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
+  # Serves the SPA and repository files, proxies the API to django.
+  nginx:
+    image: *openrepo-image
+    container_name: openrepo-nginx
+    restart: unless-stopped
+    command: ["nginx"]
+    ports:
+      - "${HOST_PORT:-8080}:8080"
+    volumes:
+      - data:/var/lib/openrepo:ro
+      - ./config/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      django:
+        condition: service_healthy
+    networks:
+      default:
+      shared:
+        aliases:
+          - openrepo
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8080/health/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+
+  # One-shot equivalent of the superuser hook Job (superuser.create). Opt-in via profile;
+  # leaves existing users untouched.
+  superuser:
+    image: *openrepo-image
+    container_name: openrepo-superuser
+    profiles: ["superuser"]
+    restart: "no"
+    working_dir: /app/django
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        : "$${DJANGO_SUPERUSER_PASSWORD:?Set SUPERUSER_PASSWORD in .env}"
+        until ./manage.py migrate --check >/dev/null 2>&1; do
+          echo "Waiting for database migrations..."
+          sleep 5
+        done
+        ./manage.py shell -c '
+        import os
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        name = os.environ["DJANGO_SUPERUSER_USERNAME"]
+        if User.objects.filter(username=name).exists():
+            print(f"Superuser {name} already exists")
+        else:
+            User.objects.create_superuser(name, os.environ["DJANGO_SUPERUSER_EMAIL"], os.environ["DJANGO_SUPERUSER_PASSWORD"])
+            print(f"Created superuser {name}")
+        '
+    environment:
+      <<: *openrepo-env
+      DJANGO_SUPERUSER_USERNAME: ${SUPERUSER_USERNAME:-admin}
+      DJANGO_SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-admin@example.com}
+      DJANGO_SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-}
+    depends_on:
+      postgresql:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # Created by this project; docker-compose/openrepo-sync joins it as external.
+  shared:
+    name: ${SHARED_NETWORK:-openrepo}
+
+volumes:
+  data:
+  postgresql:

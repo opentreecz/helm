@@ -1,0 +1,17 @@
+# Rendered from charts/openrepo-sync/templates/configmap.yaml (default values).
+# ${VAR:-default} is expanded by openrepo-sync at load time from the container
+# environment set in compose.yaml.
+# See https://github.com/opentreecz/openrepo-sync/blob/main/config.yaml.example
+openrepo:
+  api_url: "${OPENREPO_API_URL}"
+  api_key: "${OPENREPO_API_KEY}"
+download_dir: /tmp/openrepo-sync
+arch_filter: ${OPENREPO_SYNC_ARCH:-amd64}
+schedule:
+  enabled: ${OPENREPO_SYNC_SCHEDULE_ENABLED:-true}
+  interval: "${OPENREPO_SYNC_INTERVAL:-24h}"
+  run_on_start: ${OPENREPO_SYNC_RUN_ON_START:-true}
+cleanup:
+  local: ${OPENREPO_SYNC_CLEANUP_LOCAL:-true}
+  local_min_age: "${OPENREPO_SYNC_CLEANUP_LOCAL_MIN_AGE:-1h}"
+  server: "${OPENREPO_SYNC_CLEANUP_SERVER:-off}"
