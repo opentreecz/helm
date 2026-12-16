@@ -19,15 +19,21 @@
 #
 # Velocity forwarding secret: set VELOCITY_FORWARDING_SECRET (read directly by Velocity
 # 3.x) or put forwarding.secret into ./config; otherwise the image generates one in /server.
-# RCON (ENABLE_RCON=true) installs an RCON plugin; set RCON_PASSWORD and publish the port
-# only if needed. Console: docker attach minecraft-proxy (detach with Ctrl-P Ctrl-Q).
+# RCON (ENABLE_RCON=true) installs an RCON plugin; set RCON_PASSWORD. Its port is published
+# on 127.0.0.1 only by default. Console: docker attach minecraft-proxy (Ctrl-P Ctrl-Q).
 # The default configs listen on 25577; set PROXY_PORT if you change the listener/bind port.
 #
-# Skipped (Kubernetes-only): Service types/NodePort/LoadBalancer/externalIPs, extraPorts
-# services and ingress, init/sidecar containers, extraVolumes/extraPodSpec, node
-# scheduling, existing secrets/claims, serviceAccount, runAsUser/fsGroup and
-# readOnlyRootFilesystem (the image starts as root, chowns /server and drops to UID 1000).
-# minecraftProxy.onlineMode is not used by the chart templates either.
+# Settings listed without a value are passed through only when set in .env, so unset
+# values keep the image defaults (as the chart omits empty values).
+# Extra variables (chart extraEnv, e.g. CFG_* placeholders): put KEY=value lines into
+# ./extra.env (optional file).
+#
+# Security: the chart runs as UID 1000 with a read-only root filesystem. By default the
+# image here starts as root, chowns /server and drops to UID 1000 (needs the cap_add
+# below). For the chart's mode set RUN_AS=1000:3000 and READ_ONLY_ROOTFS=true with a
+# /server volume writable by that user.
+#
+# Skipped (Kubernetes-only): see the end of .env.example.
 #
 # Image docs: https://github.com/itzg/docker-bungeecord
 
@@ -36,18 +42,29 @@ name: minecraft-proxy
 services:
   minecraft-proxy:
     image: ${IMAGE:-itzg/bungeecord}:${IMAGE_TAG:-latest}
-    container_name: minecraft-proxy
-    pull_policy: always
+    container_name: ${CONTAINER_NAME:-minecraft-proxy}
+    pull_policy: ${PULL_POLICY:-always}
     restart: unless-stopped
     stdin_open: true
     tty: true
+    user: ${RUN_AS:-}
+    read_only: ${READ_ONLY_ROOTFS:-false}
+    env_file:
+      - path: ./extra.env
+        required: false
     environment:
       UID: "1000"
       GID: "1000"
+      PUID:
+      PGID:
+      SKIP_CHOWN_DATA:
+      SKIP_PRIVILEGE_DROP:
+      # Proxy type and jar
       TYPE: ${TYPE:-BUNGEECORD}
       WATERFALL_VERSION: ${WATERFALL_VERSION:-latest}
       WATERFALL_BUILD_ID: ${WATERFALL_BUILD_ID:-latest}
       VELOCITY_VERSION: ${VELOCITY_VERSION:-1.1.0}
+      VELOCITY_BUILD_ID: ${VELOCITY_BUILD_ID:-latest}
       BUNGEE_JOB_ID: ${BUNGEE_JOB_ID:-lastStableBuild}
       BUNGEE_BASE_URL:
       BUNGEE_JAR_REVISION:
@@ -55,30 +72,99 @@ services:
       BUNGEE_JAR_URL:
       BUNGEE_JAR_FILE:
       CUSTOM_FAMILY:
+      # Plugins
       PLUGINS:
+      PLUGINS_FILE:
+      SPIGET_PLUGINS:
+      MODRINTH_PROJECTS:
+      MODRINTH_DOWNLOAD_DEPENDENCIES: ${MODRINTH_DOWNLOAD_DEPENDENCIES:-required}
+      MODRINTH_ALLOWED_VERSION_TYPE: ${MODRINTH_ALLOWED_VERSION_TYPE:-release}
+      MINECRAFT_VERSION:
+      HANGAR_PROJECTS:
+      HANGAR_CHANNEL: ${HANGAR_CHANNEL:-Release}
+      REMOVE_OLD_PLUGINS: ${REMOVE_OLD_PLUGINS:-false}
+      REMOVE_OLD_MODS:
+      REMOVE_OLD_MODS_DEPTH:
+      REMOVE_OLD_MODS_INCLUDE:
+      REMOVE_OLD_MODS_EXCLUDE:
+      GENERIC_PACK:
+      GENERIC_PACKS:
+      GENERIC_PACKS_PREFIX:
+      GENERIC_PACKS_SUFFIX:
+      # Configs
+      DOWNLOAD_EXTRA_CONFIGS:
+      DEFAULT_CONFIG_REPO:
+      SKIP_DOWNLOAD_DEFAULTS: ${SKIP_DOWNLOAD_DEFAULTS:-false}
+      SYNC_SKIP_NEWER_IN_DESTINATION: ${SYNC_SKIP_NEWER_IN_DESTINATION:-true}
+      REPLACE_ENV_DURING_SYNC: ${REPLACE_ENV_DURING_SYNC:-true}
+      REPLACE_ENV_VARIABLES: ${REPLACE_ENV_VARIABLES:-false}
+      REPLACE_ENV_SUFFIXES: ${REPLACE_ENV_SUFFIXES:-yml,yaml,txt,cfg,conf,properties,hjson,json,tml,toml}
+      REPLACE_ENV_VARIABLE_PREFIX:
+      ENV_VARIABLE_PREFIX:
+      REPLACE_ENV_VARIABLES_EXCLUDES:
+      REPLACE_ENV_VARIABLES_EXCLUDE_PATHS:
+      PATCH_DEFINITIONS:
+      ICON:
+      OVERRIDE_ICON:
+      # JVM
       MEMORY: ${MEMORY:-512M}
+      INIT_MEMORY:
+      MAX_MEMORY:
       JVM_OPTS: ${JVM_OPTS:-}
       JVM_XX_OPTS:
+      NETWORKADDRESS_CACHE_TTL: ${NETWORKADDRESS_CACHE_TTL:-60}
+      ENABLE_JMX: ${ENABLE_JMX:-false}
+      JMX_PORT:
+      JMX_HOST:
+      JMX_BINDING:
+      # RCON
       ENABLE_RCON: ${ENABLE_RCON:-false}
+      RCON_PORT: ${RCON_PORT:-25575}
       RCON_PASSWORD:
+      RCON_JAR_VERSION:
+      RCON_VELOCITY_JAR_VERSION:
+      APPLY_BUNGEECORD_RCON:
+      APPLY_VELOCITY_RCON:
+      # Velocity forwarding
       VELOCITY_FORWARDING_SECRET:
-      # Port checked by the image's health.sh
+      # Health check (image health.sh)
       SERVER_PORT: ${PROXY_PORT:-25577}
+      HEALTH_HOST: ${HEALTH_HOST:-localhost}
+      HEALTH_USE_PROXY: ${HEALTH_USE_PROXY:-false}
+      # Debugging
+      DEBUG: ${DEBUG:-false}
+      DEBUG_GET:
+      TZ:
     ports:
-      - "${HOST_PORT:-25565}:${PROXY_PORT:-25577}/tcp"
-      # RCON (when ENABLE_RCON=true), not exposed by default:
-      # - "${RCON_HOST_PORT:-25575}:25575/tcp"
-      # Extra plugin ports, e.g. NuVotifier:
+      - "${BIND_ADDRESS:-0.0.0.0}:${HOST_PORT:-25565}:${PROXY_PORT:-25577}/tcp"
+      # RCON (when ENABLE_RCON=true; rcon.port / rcon.serviceType)
+      - "${RCON_BIND_ADDRESS:-127.0.0.1}:${RCON_HOST_PORT:-25575}:${RCON_PORT:-25575}/tcp"
+      # Extra plugin ports (minecraftProxy.extraPorts), e.g. NuVotifier or JMX:
       # - "8192:8192/tcp"
+      # - "127.0.0.1:7091:7091/tcp"
     volumes:
-      - data:/server
-      - ./config:/config:ro
+      # persistence.dataDir (named volume, or a host path via DATA_DIR)
+      - ${DATA_DIR:-data}:/server
+      - ${CONFIG_DIR:-./config}:/config:ro
+      # Plugins copied into /server/plugins on start:
+      # - ./plugins:/plugins:ro
+    # Chart: /tmp emptyDir (needed with READ_ONLY_ROOTFS)
+    tmpfs:
+      - /tmp:exec,mode=1777
     healthcheck:
       test: ["CMD", "/usr/bin/health.sh"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
+      interval: ${HEALTHCHECK_INTERVAL:-5s}
+      timeout: ${HEALTHCHECK_TIMEOUT:-5s}
+      retries: ${HEALTHCHECK_RETRIES:-10}
+      start_period: ${HEALTHCHECK_START_PERIOD:-30s}
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
     security_opt:
       - no-new-privileges:true
     deploy:
@@ -86,6 +172,9 @@ services:
         reservations:
           cpus: "${CPU_RESERVATION:-0.5}"
           memory: ${MEMORY_RESERVATION:-512m}
+        limits:
+          cpus: "${CPU_LIMIT:-0}"
+          memory: ${MEMORY_LIMIT:-0}
 
 volumes:
   data:

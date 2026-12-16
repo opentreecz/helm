@@ -9,6 +9,21 @@ Chart versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added — Docker Compose equivalents for all charts
+- New `docker-compose/<chart>/` directory for every chart, with a
+  `compose.yaml` and an `.env.example`. They use the same images and defaults
+  as the charts. `.env.example` covers every chart value that has a Compose
+  equivalent plus the environment variables the upstream image supports;
+  Kubernetes-only keys are listed as not applicable.
+- Dependencies, sidecars and jobs become extra services (for example
+  PostgreSQL, Redis and Celery beat for openrepo, MariaDB, caches, exporters
+  and init jobs for wordpress, mc-backup for minecraft). Optional parts are
+  Compose profiles.
+- Overview, profiles and cross-stack networking are documented in
+  [docker-compose/README.md](./docker-compose/README.md).
+- `.gitignore` excludes local `.env` and `extra.env` files and the wireguard
+  client config.
+
 ### Added — openrepo-sync bundled projects (0.2.0)
 - The chart now ships all 51 upstream project definitions in
   `charts/openrepo-sync/projects/`. They are enabled by default

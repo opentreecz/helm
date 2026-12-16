@@ -5,57 +5,195 @@
 #   docker compose up -d
 #   docker compose logs -f
 #
-# Optional backup sidecar (needs ENABLE_RCON=true and RCON_PASSWORD in .env):
+# Optional backup sidecar (needs ENABLE_RCON=true; the RCON password is read from
+# /data/.rcon-cli.env unless RCON_PASSWORD or RCON_PASSWORD_FILE is set):
 #   docker compose --profile backup up -d
+#   docker exec minecraft-backup backup now   # on-demand backup
 #
 # Server console: docker attach minecraft  (detach with Ctrl-P Ctrl-Q)
-# RCON commands:  docker exec -i minecraft rcon-cli   (works without ENABLE_RCON on the host)
+# RCON commands:  docker exec -i minecraft rcon-cli
 # Image docs:     https://docker-minecraft-server.readthedocs.io/
 #                 https://github.com/itzg/docker-mc-backup
 #
-# Settings listed without "=" are passed through only when set in .env, which matches
-# the chart leaving "default"/empty values unset so the image defaults apply.
+# Bare variable names (no "=") are passed through only when set in .env, so unset
+# settings fall back to the image defaults (like the chart's "default"/empty values).
+# Any other variable (e.g. extraEnv, CFG_* placeholders, restic/rclone credentials)
+# can go into the optional EXTRA_ENV_FILE / BACKUP_EXTRA_ENV_FILE.
 #
-# Skipped (Kubernetes-only): Service types/NodePort/LoadBalancer, extraPorts services and
-# ingress, StatefulSet mode, init/sidecar containers, extraVolumes/extraDeploy/extraPodSpec,
-# node scheduling, existing secrets/claims, lifecycle hooks, readOnlyRootFilesystem and
-# runAsUser/fsGroup (the image drops to UID/GID itself; see MC_UID/MC_GID).
+# Skipped (Kubernetes-only): see "Not applicable in Compose" at the end of .env.example.
 
-name: minecraft
+name: ${PROJECT_NAME:-minecraft}
 
 services:
   minecraft:
     image: ${IMAGE:-itzg/minecraft-server}:${IMAGE_TAG:-latest}
-    container_name: minecraft
-    pull_policy: always
+    container_name: ${CONTAINER_NAME:-minecraft}
+    pull_policy: ${PULL_POLICY:-always}
     restart: unless-stopped
     stdin_open: true
     tty: ${TTY:-true}
+    stop_grace_period: ${STOP_GRACE_PERIOD:-70s}
+    env_file:
+      - path: ${EXTRA_ENV_FILE:-./extra.env}
+        required: false
     environment:
       - EULA=${EULA:?Set EULA=TRUE in .env to accept the Minecraft EULA (https://minecraft.net/terms)}
+      # General
       - UID=${MC_UID:-1000}
       - GID=${MC_GID:-3000}
+      - TZ
+      - UMASK
+      - SKIP_CHOWN_DATA
+      - SKIP_SUDO
+      - LOG_LEVEL
+      - LOG_CONSOLE_FORMAT
+      - LOG_FILE_FORMAT
+      - LOG_TERMINAL_FORMAT
+      - LOG_TIMESTAMP
+      - ROLLING_LOG_FILE_PATTERN
+      - ROLLING_LOG_MAX_FILES
+      - ENABLE_ROLLING_LOGS
+      - GENERATE_LOG4J2_CONFIG
+      - REGENERATE_LOG4J2
+      - SKIP_LOG4J_PATCHER
+      - DEBUG
+      - DEBUG_EXEC
+      - DEBUG_MEMORY
+      - DEBUG_GET
+      - HELPER_LOGGING_LEVEL
+      - CONSOLE
+      - GUI
+      - CREATE_CONSOLE_IN_PIPE
+      - CONSOLE_IN_NAMED_PIPE
+      - STOP_DURATION
+      - STOP_SERVER_ANNOUNCE_DELAY
+      - STOP_SERVER_DELAY_COMMAND
+      - SETUP_ONLY
+      - PRE_START_SCRIPT
+      - EXTRA_ARGS
+      - WEBHOOK_URL
+      - WEBHOOK_SERVER_INFO
+      - PROXY
+      - PROXY_HOST
+      - PROXY_PORT
+      - PROXY_NON_PROXY_HOSTS
+      - PREFER_IPV6
+      - GH_TOKEN
+      - LOAD_ENV_FROM_FILE
+      - LOAD_ENV_FROM_ARCHIVE
+      - LOAD_ENV_FROM_ARCHIVE_ENTRY
+      - LOAD_ENV_FROM_GENERIC_PACK
+      - DISABLE_HEALTHCHECK
+      - MC_HEALTH_EXTRA_ARGS
+      - ENABLE_SSH
+      - WEBSOCKET_CONSOLE
+      - WEBSOCKET_ADDRESS
+      - WEBSOCKET_PASSWORD
+      - WEBSOCKET_DISABLE_AUTHENTICATION
+      - WEBSOCKET_DISABLE_ORIGIN_CHECK
+      - WEBSOCKET_ALLOWED_ORIGINS
+      - WEBSOCKET_LOG_BUFFER_SIZE
+      # Server type / version
       - TYPE=${TYPE:-VANILLA}
       - VERSION=${VERSION:-LATEST}
+      - CUSTOM_SERVER
+      - CUSTOM_JAR_EXEC
+      # JVM
       - MEMORY=${MEMORY:-1024M}
+      - INIT_MEMORY
+      - MAX_MEMORY
       - JVM_OPTS
       - JVM_XX_OPTS
-      - SERVER_PORT=${SERVER_PORT:-25565}
-      # Server type specific
+      - JVM_DD_OPTS
+      - JAVA_AGENTS
+      - JVM_AGENTS
+      - USE_AIKAR_FLAGS
+      - USE_MEOWICE_FLAGS
+      - USE_MEOWICE_GRAALVM_FLAGS
+      - USE_MEOWICE_ZGC_FLAGS
+      - USE_FLARE_FLAGS
+      - USE_SIMD_FLAGS
+      - ENABLE_JMX
+      - JMX_HOST
+      - JMX_PORT
+      - JMX_BINDING
+      # Forge / NeoForge
       - FORGE_VERSION
+      - FORGE_INSTALLER
       - FORGE_INSTALLER_URL
-      - SPONGEVERSION
-      - BUKKIT_DOWNLOAD_URL
-      - SPIGOT_DOWNLOAD_URL
-      - PAPER_DOWNLOAD_URL
-      - FTB_MODPACK_ID
-      - FTB_MODPACK_VERSION_ID
-      - FTB_LEGACYJAVAFIXER
-      - CF_SERVER_MOD
+      - FORGE_FORCE_REINSTALL
+      - FORGE_MAVEN_REPO_URL
+      - FORGE_PROMOTIONS_URL
+      - NEOFORGE_VERSION
+      - NEOFORGE_INSTALLER
+      - NEOFORGE_FORCE_REINSTALL
+      # Fabric / Quilt
       - FABRIC_LAUNCHER_VERSION
       - FABRIC_LOADER_VERSION
-      # Gameplay / server.properties
+      - FABRIC_LAUNCHER
+      - FABRIC_LAUNCHER_URL
+      - FABRIC_META_BASE_URL
+      - FABRIC_FORCE_REINSTALL
+      - QUILT_LOADER_VERSION
+      - QUILT_INSTALLER_VERSION
+      - QUILT_INSTALLER_URL
+      - QUILT_LAUNCHER
+      - QUILT_LAUNCHER_URL
+      # Bukkit / Spigot / Paper family
+      - BUKKIT_DOWNLOAD_URL
+      - SPIGOT_DOWNLOAD_URL
+      - BUILD_FROM_SOURCE
+      - PAPER_BUILD
+      - PAPER_CHANNEL
+      - PAPER_DOWNLOAD_URL
+      - PAPER_CONFIG_REPO
+      - SKIP_DOWNLOAD_DEFAULTS
+      - FOLIABUILD
+      - FOLIA_CHANNEL
+      - FOLIA_DOWNLOAD_URL
+      - PURPUR_BUILD
+      - PURPUR_DOWNLOAD_URL
+      - PURPUR_CONFIG_REPO
+      - PUFFERFISH_BUILD
+      - PUFFERFISH_CONFIG_REPO
+      - LEAF_BUILD
+      # Hybrids and others
+      - SPONGEBRANCH
+      - SPONGEVERSION
+      - ARCLIGHT_RELEASE
+      - ARCLIGHT_TYPE
+      - KETTING_RELEASE
+      - KETTING_VERSION
+      - MOHIST_BUILD
+      - MAGMA_VERSION
+      - MAGMA_MAINTAINED_TAG
+      - CRUCIBLE_RELEASE
+      - CANYON_BUILD
+      - POSEIDON_RELEASE
+      - POSEIDON_TYPE
+      - LIMBO_BUILD
+      - LIMBO_SCHEMA_FILENAME
+      - NANOLIMBO_RELEASE
+      - PUMPKIN_RELEASE
+      - CLEANROOM_LOADER_VERSION
+      - CLEANROOM_INSTALLER_VERSION
+      - CLEANROOM_FROM_URL
+      - CLEANROOM_FROM_FILE
+      - CLEANROOM_MAVEN_URL
+      - CLEANROOM_FORCE_REINSTALL
+      - APPLY_CLEANROOM
+      # server.properties
+      - OVERRIDE_SERVER_PROPERTIES
+      - SKIP_SERVER_PROPERTIES
+      - DUMP_SERVER_PROPERTIES
+      - SERVER_PROPERTIES_ESCAPE_UNICODE
+      - CUSTOM_SERVER_PROPERTIES
+      - SERVER_PORT=${SERVER_PORT:-25565}
+      - SERVER_IP
+      - SERVER_NAME
       - MOTD=${MOTD:-Welcome to Minecraft on Kubernetes!}
+      - ICON
+      - OVERRIDE_ICON
       - DIFFICULTY
       - MODE
       - FORCE_GAMEMODE
@@ -63,10 +201,13 @@ services:
       - PVP
       - MAX_PLAYERS
       - VIEW_DISTANCE
+      - SIMULATION_DISTANCE
       - MAX_WORLD_SIZE
       - MAX_BUILD_HEIGHT
       - MAX_TICK_TIME
+      - MAX_CHAINED_NEIGHBOR_UPDATES
       - ALLOW_NETHER
+      - ALLOW_FLIGHT
       - ANNOUNCE_PLAYER_ACHIEVEMENTS
       - ENABLE_COMMAND_BLOCK
       - GENERATE_STRUCTURES
@@ -76,64 +217,235 @@ services:
       - SPAWN_PROTECTION
       - ONLINE_MODE
       - ENFORCE_SECURE_PROFILE
-      - OVERRIDE_SERVER_PROPERTIES
-      - ICON
+      - PREVENT_PROXY_CONNECTIONS
+      - ACCEPTS_TRANSFERS
+      - PLAYER_IDLE_TIMEOUT
+      - PAUSE_WHEN_EMPTY_SECONDS
+      - OP_PERMISSION_LEVEL
+      - FUNCTION_PERMISSION_LEVEL
+      - BROADCAST_CONSOLE_TO_OPS
+      - ENABLE_STATUS
+      - HIDE_ONLINE_PLAYERS
+      - ENTITY_BROADCAST_RANGE_PERCENTAGE
+      - NETWORK_COMPRESSION_THRESHOLD
+      - RATE_LIMIT
+      - LOG_IPS
+      - SYNC_CHUNK_WRITES
+      - USE_NATIVE_TRANSPORT
+      - REGION_FILE_COMPRESSION
+      - STATUS_HEARTBEAT_INTERVAL
+      - BUG_REPORT_LINK
+      - PREVIEWS_CHAT
+      - SNOOPER_ENABLED
+      - INITIAL_ENABLED_PACKS
+      - INITIAL_DISABLED_PACKS
+      - MANAGEMENT_SERVER_ENABLED
+      - MANAGEMENT_SERVER_HOST
+      - MANAGEMENT_SERVER_PORT
+      - MANAGEMENT_SERVER_SECRET
+      - MANAGEMENT_SERVER_ALLOWED_ORIGINS
+      - MANAGEMENT_SERVER_TLS_ENABLED
+      - MANAGEMENT_SERVER_TLS_KEYSTORE
+      - MANAGEMENT_SERVER_TLS_KEYSTORE_PASSWORD
+      # Whitelist / ops
+      - ENABLE_WHITELIST
       - WHITELIST
+      - WHITELIST_FILE
+      - OVERRIDE_WHITELIST
+      - ENFORCE_WHITELIST
+      - EXISTING_WHITELIST_FILE
       - OPS
+      - OPS_FILE
+      - OVERRIDE_OPS
+      - EXISTING_OPS_FILE
       # World
       - LEVEL=${LEVEL:-world}
       - SEED
       - LEVEL_TYPE
       - GENERATOR_SETTINGS
       - WORLD
+      - WORLD_INDEX
+      - FORCE_WORLD_COPY
       - FORCE_REDOWNLOAD
-      # Mods / plugins / packs
-      - MODPACK
-      - REMOVE_OLD_MODS
-      - MODS
-      - PLUGINS
-      - SPIGET_RESOURCES
-      - MODRINTH_PROJECTS
-      - MODRINTH_DOWNLOAD_DEPENDENCIES=${MODRINTH_DOWNLOAD_DEPENDENCIES:-none}
-      - MODRINTH_ALLOWED_VERSION_TYPE
+      - DATAPACKS
+      - DATAPACKS_FILE
+      - REMOVE_OLD_DATAPACKS
+      - REMOVE_OLD_DATAPACKS_DEPTH
+      - REMOVE_OLD_DATAPACKS_INCLUDE
+      - REMOVE_OLD_DATAPACKS_EXCLUDE
       - VANILLATWEAKS_SHARECODE
+      - VANILLATWEAKS_FILE
+      # Resource pack
       - RESOURCE_PACK
       - RESOURCE_PACK_SHA1
       - RESOURCE_PACK_ENFORCE
-      # AUTO_CURSEFORGE
+      - RESOURCE_PACK_PROMPT
+      - RESOURCE_PACK_ID
+      # Mods / plugins (generic)
+      - MODS
+      - MODS_FILE
+      - PLUGINS
+      - PLUGINS_FILE
+      - USES_PLUGINS
+      - REMOVE_OLD_MODS
+      - REMOVE_OLD_MODS_DEPTH
+      - REMOVE_OLD_MODS_INCLUDE
+      - REMOVE_OLD_MODS_EXCLUDE
+      - COPY_MODS_SRC
+      - COPY_MODS_DEST
+      - COPY_PLUGINS_SRC
+      - COPY_PLUGINS_DEST
+      - COPY_CONFIG_SRC
+      - COPY_CONFIG_DEST
+      - SYNC_SKIP_NEWER_IN_DESTINATION
+      - REMOVE_OLD_CONFIGS
+      - REMOVE_OLD_CONFIGS_DEPTH
+      - REMOVE_OLD_CONFIGS_INCLUDE
+      - REMOVE_OLD_CONFIGS_EXCLUDE
+      - MODPACK
+      - GENERIC_PACKS
+      - GENERIC_PACKS_PREFIX
+      - GENERIC_PACKS_SUFFIX
+      - GENERIC_PACKS_DISABLE_MODS
+      - GENERIC_PACKS_OCI_AUTH_FILE
+      - SKIP_GENERIC_PACK_CHECKSUM
+      - SKIP_GENERIC_PACK_UPDATE_CHECK
+      - FORCE_GENERIC_PACK_UPDATE
+      - APPLY_EXTRA_FILES
+      - PACKWIZ_URL
+      - PATCH_DEFINITIONS
+      - REPLACE_ENV_VARIABLES
+      - REPLACE_ENV_DURING_SYNC
+      - REPLACE_ENV_PATHS
+      - REPLACE_ENV_SUFFIXES
+      - REPLACE_ENV_VARIABLE_PREFIX
+      - REPLACE_ENV_VARIABLES_EXCLUDES
+      - REPLACE_ENV_VARIABLES_EXCLUDE_PATHS
+      # Spiget / Hangar
+      - SPIGET_RESOURCES
+      - SPIGET_DOWNLOAD_TOLERANCE
+      - HANGAR_PROJECTS
+      - HANGAR_CHANNEL
+      # Modrinth
+      - MODRINTH_PROJECTS
+      - MODRINTH_DOWNLOAD_DEPENDENCIES=${MODRINTH_DOWNLOAD_DEPENDENCIES:-none}
+      - MODRINTH_ALLOWED_VERSION_TYPE
+      - MODRINTH_PROJECTS_DEFAULT_VERSION_TYPE
+      - MODRINTH_LOADER
+      - VERSION_FROM_MODRINTH_PROJECTS
+      - MODRINTH_MODPACK
+      - MODRINTH_VERSION
+      - MODRINTH_MODPACK_VERSION_TYPE
+      - MODRINTH_EXCLUDE_FILES
+      - MODRINTH_FORCE_INCLUDE_FILES
+      - MODRINTH_DEFAULT_EXCLUDE_INCLUDES
+      - MODRINTH_FORCE_SYNCHRONIZE
+      - MODRINTH_IGNORE_MISSING_FILES
+      - MODRINTH_OVERRIDES_EXCLUSIONS
+      - MODRINTH_FORCE_MODLOADER_REINSTALL
+      # CurseForge (AUTO_CURSEFORGE, CURSEFORGE_FILES, legacy CURSEFORGE)
       - CF_API_KEY
+      - CF_API_KEY_FILE
       - CF_PAGE_URL
       - CF_SLUG
       - CF_FILE_ID
       - CF_FILENAME_MATCHER
+      - CF_EXCLUDE_INCLUDE_FILE
       - CF_EXCLUDE_MODS
       - CF_FORCE_INCLUDE_MODS
-      - CF_EXCLUDE_INCLUDE_FILE
+      - CF_EXCLUDE_ALL_MODS
       - CF_FORCE_SYNCHRONIZE
       - CF_SET_LEVEL_FROM
       - CF_PARALLEL_DOWNLOADS=${CF_PARALLEL_DOWNLOADS:-4}
       - CF_OVERRIDES_SKIP_EXISTING
-      # RCON / query
+      - CF_OVERRIDES_EXCLUSIONS
+      - CF_MOD_LOADER_VERSION
+      - CF_FORCE_REINSTALL_MODLOADER
+      - CF_IGNORE_MISSING_FILES
+      - CF_MODPACK_MANIFEST
+      - CF_MODPACK_ZIP
+      - CF_DOWNLOADS_REPO
+      - CF_API_CACHE_DEFAULT_TTL
+      - CF_USE_HTTP2
+      - CURSEFORGE_FILES
+      - CF_SERVER_MOD
+      - CF_BASE_DIR
+      - USE_MODPACK_START_SCRIPT
+      - FTB_LEGACYJAVAFIXER
+      # Feed The Beast / GTNH
+      - FTB_MODPACK_ID
+      - FTB_MODPACK_VERSION_ID
+      - FTB_FORCE_REINSTALL
+      - GTNH_PACK_VERSION
+      - GTNH_USE_DAILY_BUILD
+      - GTNH_DELETE_BACKUPS
+      - SKIP_GTNH_UPDATE_CHECK
+      - MODPACK_PLATFORM
+      # RCON
       - ENABLE_RCON=${ENABLE_RCON:-false}
       - RCON_PORT=${RCON_PORT:-25575}
       - RCON_PASSWORD
+      - RCON_PASSWORD_FILE
+      - BROADCAST_RCON_TO_OPS
+      - RCON_CMDS_STARTUP
+      - RCON_CMDS_ON_CONNECT
+      - RCON_CMDS_FIRST_CONNECT
+      - RCON_CMDS_ON_DISCONNECT
+      - RCON_CMDS_LAST_DISCONNECT
+      - RCON_CMDS_PERIOD
+      # Query
       - ENABLE_QUERY
       - QUERY_PORT
+      # Auto-pause / auto-stop
+      - ENABLE_AUTOPAUSE
+      - AUTOPAUSE_TIMEOUT_EST
+      - AUTOPAUSE_TIMEOUT_INIT
+      - AUTOPAUSE_TIMEOUT_KN
+      - AUTOPAUSE_PERIOD
+      - AUTOPAUSE_KNOCK_INTERFACE
+      - AUTOPAUSE_STATUS_RETRY_LIMIT
+      - AUTOPAUSE_STATUS_RETRY_INTERVAL
+      - DEBUG_AUTOPAUSE
+      - ENABLE_AUTOSTOP
+      - AUTOSTOP_TIMEOUT_EST
+      - AUTOSTOP_TIMEOUT_INIT
+      - AUTOSTOP_PERIOD
+      - DEBUG_AUTOSTOP
     ports:
-      - "${HOST_PORT:-25565}:${SERVER_PORT:-25565}/tcp"
-      # Expose RCON to the host only if needed (not exposed by default):
+      - target: ${SERVER_PORT:-25565}
+        published: "${HOST_PORT:-25565}"
+        host_ip: ${HOST_IP:-0.0.0.0}
+        protocol: tcp
+      # RCON (not exposed to the host by default):
       # - "${RCON_HOST_PORT:-25575}:${RCON_PORT:-25575}/tcp"
-      # Query (when ENABLE_QUERY=true):
-      # - "${HOST_PORT:-25565}:${SERVER_PORT:-25565}/udp"
+      # Query (ENABLE_QUERY=true):
+      # - "${QUERY_HOST_PORT:-25565}:${QUERY_PORT:-25565}/udp"
+      # JMX (ENABLE_JMX=true):
+      # - "${JMX_HOST_PORT:-7091}:${JMX_PORT:-7091}/tcp"
+      # SSH console (ENABLE_SSH=true):
+      # - "${SSH_HOST_PORT:-2222}:2222/tcp"
+      # WebSocket console (WEBSOCKET_CONSOLE=true):
+      # - "${WEBSOCKET_HOST_PORT:-80}:80/tcp"
+      # Plugin web UIs, e.g. dynmap / BlueMap (chart extraPorts):
+      # - "8123:8123/tcp"
     volumes:
-      - data:/data
-      - backups:/backups:ro
+      - ${DATA_VOLUME:-data}:/data
+      - ${BACKUP_VOLUME:-backups}:${BACKUP_DEST_DIR:-/backups}:ro
+      # Read-only sources for COPY_MODS_SRC / COPY_PLUGINS_SRC / COPY_CONFIG_SRC:
+      # - ./mods:/mods:ro
+      # - ./plugins:/plugins:ro
+      # - ./config:/config:ro
+    # Required for ENABLE_AUTOPAUSE:
+    # cap_add:
+    #   - NET_RAW
     healthcheck:
-      test: ["CMD", "mc-health"]
-      interval: 5s
-      timeout: 1s
-      retries: 20
-      start_period: 30s
+      test: ["CMD-SHELL", "${HEALTHCHECK_COMMAND:-mc-health}"]
+      disable: ${HEALTHCHECK_DISABLE:-false}
+      interval: ${HEALTHCHECK_INTERVAL:-5s}
+      timeout: ${HEALTHCHECK_TIMEOUT:-1s}
+      retries: ${HEALTHCHECK_RETRIES:-20}
+      start_period: ${HEALTHCHECK_START_PERIOD:-30s}
+      start_interval: ${HEALTHCHECK_START_INTERVAL:-5s}
     security_opt:
       - no-new-privileges:true
     deploy:
@@ -141,48 +453,89 @@ services:
         reservations:
           cpus: "${CPU_RESERVATION:-0.5}"
           memory: ${MEMORY_RESERVATION:-512m}
+        limits:
+          cpus: "${CPU_LIMIT:-0}"
+          memory: ${MEMORY_LIMIT:-0}
 
   mc-backup:
     image: ${BACKUP_IMAGE:-itzg/mc-backup}:${BACKUP_IMAGE_TAG:-latest}
-    container_name: minecraft-backup
-    hostname: minecraft-backup
+    container_name: ${BACKUP_CONTAINER_NAME:-minecraft-backup}
+    # Fixed hostname so restic can prune snapshots across container recreations
+    hostname: ${BACKUP_CONTAINER_NAME:-minecraft-backup}
     profiles: [backup]
-    pull_policy: missing
+    pull_policy: ${BACKUP_PULL_POLICY:-missing}
     restart: unless-stopped
     depends_on:
       - minecraft
+    env_file:
+      - path: ${BACKUP_EXTRA_ENV_FILE:-./backup-extra.env}
+        required: false
     environment:
       - SRC_DIR=/data
       - BACKUP_NAME=${BACKUP_NAME:-${LEVEL:-world}}
+      - NAME_WITH_VERSION
+      - BACKUP_METHOD=${BACKUP_METHOD:-tar}
       - INITIAL_DELAY=${BACKUP_INITIAL_DELAY:-2m}
       - BACKUP_INTERVAL=${BACKUP_INTERVAL:-24h}
-      - PRUNE_BACKUPS_DAYS=${PRUNE_BACKUPS_DAYS:-7}
+      - BACKUP_ON_STARTUP
+      - ONE_SHOT
       - PAUSE_IF_NO_PLAYERS=${PAUSE_IF_NO_PLAYERS:-false}
+      - PLAYERS_ONLINE_CHECK_INTERVAL
+      - CRON_SCHEDULE
+      - CRON_BACKUP_UID
+      - PRUNE_BACKUPS_DAYS=${PRUNE_BACKUPS_DAYS:-7}
+      - PRUNE_BACKUPS_COUNT
+      - SERVER_HOST
       - SERVER_PORT=${SERVER_PORT:-25565}
-      - RCON_HOST=minecraft
+      - RCON_HOST=${BACKUP_RCON_HOST:-minecraft}
       - RCON_PORT=${RCON_PORT:-25575}
       - RCON_PASSWORD
+      - RCON_PASSWORD_FILE
       - RCON_RETRIES=${RCON_RETRIES:-5}
       - RCON_RETRY_INTERVAL=${RCON_RETRY_INTERVAL:-10s}
-      - EXCLUDES=${BACKUP_EXCLUDES:-*.jar,cache,logs}
-      - BACKUP_METHOD=${BACKUP_METHOD:-tar}
-      - DEST_DIR=/backups
+      - INCLUDES
+      - EXCLUDES=${BACKUP_EXCLUDES-*.jar,cache,logs}
+      - EXCLUDES_FILE
+      - ENABLE_SAVE_ALL
+      - ENABLE_SYNC
+      - SKIP_LOCKING
+      - TZ
+      - DEBUG=${BACKUP_DEBUG:-false}
+      - PRE_SAVE_ALL_SCRIPT
+      - PRE_SAVE_ALL_SCRIPT_FILE
+      - PRE_BACKUP_SCRIPT
+      - PRE_BACKUP_SCRIPT_FILE
+      - PRE_SAVE_ON_SCRIPT
+      - PRE_SAVE_ON_SCRIPT_FILE
+      - POST_BACKUP_SCRIPT
+      - POST_BACKUP_SCRIPT_FILE
+      # tar / rsync / rclone
+      - DEST_DIR=${BACKUP_DEST_DIR:-/backups}
       - LINK_LATEST=${LINK_LATEST:-false}
       - TAR_COMPRESS_METHOD=${TAR_COMPRESS_METHOD:-gzip}
+      - TAR_COMPRESS_PARAMETERS
       - ZSTD_PARAMETERS=${ZSTD_PARAMETERS:--3 --long=25 --single-thread}
-      # rclone method
+      # rclone
       - RCLONE_REMOTE
       - RCLONE_DEST_DIR
       - RCLONE_COMPRESS_METHOD=${RCLONE_COMPRESS_METHOD:-gzip}
-      # restic method
+      # restic
       - RESTIC_REPOSITORY
+      - RESTIC_REPOSITORY_FILE
       - RESTIC_PASSWORD
-      - RESTIC_ADDITIONAL_TAGS=${RESTIC_ADDITIONAL_TAGS:-mc_backups}
+      - RESTIC_PASSWORD_FILE
+      - RESTIC_PASSWORD_COMMAND
+      - RESTIC_ADDITIONAL_TAGS=${RESTIC_ADDITIONAL_TAGS-mc_backups}
       - PRUNE_RESTIC_RETENTION=${PRUNE_RESTIC_RETENTION:---keep-daily 7 --keep-weekly 5 --keep-monthly 12 --keep-yearly 75}
+      - RESTIC_HOST
       - RESTIC_HOSTNAME=${RESTIC_HOSTNAME:-minecraft}
+      - RESTIC_VERBOSE
+      - RESTIC_LIMIT_UPLOAD
+      - RESTIC_RETRY_LOCK
+      - RESTIC_CAT_CONFIG_TIMEOUT
     volumes:
-      - data:/data:ro
-      - backups:/backups
+      - ${DATA_VOLUME:-data}:/data:ro
+      - ${BACKUP_VOLUME:-backups}:${BACKUP_DEST_DIR:-/backups}
       # rclone.conf for BACKUP_METHOD=rclone (or restic with an rclone: repository)
       - ${RCLONE_CONFIG_DIR:-./rclone}:/config/rclone
     security_opt:
@@ -192,6 +545,9 @@ services:
         reservations:
           cpus: "${BACKUP_CPU_RESERVATION:-0.5}"
           memory: ${BACKUP_MEMORY_RESERVATION:-512m}
+        limits:
+          cpus: "${BACKUP_CPU_LIMIT:-0}"
+          memory: ${BACKUP_MEMORY_LIMIT:-0}
 
 volumes:
   data:

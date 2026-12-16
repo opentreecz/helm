@@ -1,0 +1,4 @@
+# Custom MariaDB server settings (equivalent of mariadb.config.customConfiguration)
+[mariadb]
+# max_connections = 200
+# innodb_buffer_pool_size = 256M

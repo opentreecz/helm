@@ -5,7 +5,7 @@
 openrepo:
   api_url: "${OPENREPO_API_URL}"
   api_key: "${OPENREPO_API_KEY}"
-download_dir: /tmp/openrepo-sync
+download_dir: "${OPENREPO_SYNC_DOWNLOAD_DIR:-/tmp/openrepo-sync}"
 arch_filter: ${OPENREPO_SYNC_ARCH:-amd64}
 schedule:
   enabled: ${OPENREPO_SYNC_SCHEDULE_ENABLED:-true}

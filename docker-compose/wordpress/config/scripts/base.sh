@@ -3,6 +3,7 @@
 # copy/update WordPress core, create wp-config.php with random salts,
 # copy MU-plugins and render .htaccess with WordPress rewrite rules.
 set -e
+if [ "${DEBUG:-false}" = "true" ]; then set -x; fi
 
 WP_DIR=/var/www/html
 SRC_DIR=/usr/src/wordpress
@@ -69,13 +70,32 @@ inject_htaccess() {
   ' "$1" > "$2"
 }
 
-RULES=/configfiles/wordpress-rewrite-rules.txt
+# Default rules depend on the multisite mode (wordpress.init.multiSites.*)
+RULES=/configfiles/rewrite-rules/single.txt
+if [ "${WP_INIT:-false}" = "true" ] && [ "${WP_MULTISITE_ENABLED:-false}" = "true" ]; then
+  if [ "${WP_MULTISITE_SUBDOMAIN:-false}" = "true" ]; then
+    RULES=/configfiles/rewrite-rules/multisite-subdomain.txt
+  else
+    RULES=/configfiles/rewrite-rules/multisite-subdirectory.txt
+  fi
+fi
 if [ -f "$WP_DIR/.htaccess" ] && grep -q "# BEGIN WordPress" "$WP_DIR/.htaccess"; then
   awk '/# BEGIN WordPress/,/# END WordPress/{if (!/# BEGIN WordPress/ && !/# END WordPress/) print}' \
     "$WP_DIR/.htaccess" > /tmp/wp-block-content.txt
-  RULES=/tmp/wp-block-content.txt
+  if [ -s /tmp/wp-block-content.txt ]; then RULES=/tmp/wp-block-content.txt; fi
 fi
-inject_htaccess /configfiles/htaccess /tmp/htaccess-new "$RULES"
+
+# Keep /server-status out of the WordPress rewrites for the Apache exporter
+TEMPLATE=/configfiles/htaccess
+if [ "${METRICS_APACHE_ENABLED:-false}" = "true" ] && [ "${METRICS_APACHE_CREATE_CONFIG:-true}" = "true" ] \
+  && ! grep -q "server-status" "$TEMPLATE"; then
+  {
+    printf '%s\n' "# Server-status exception" "<IfModule mod_rewrite.c>" "RewriteRule ^server-status - [L]" "</IfModule>" ""
+    cat "$TEMPLATE"
+  } > /tmp/htaccess-template
+  TEMPLATE=/tmp/htaccess-template
+fi
+inject_htaccess "$TEMPLATE" /tmp/htaccess-new "$RULES"
 cat /tmp/htaccess-new > "$WP_DIR/.htaccess"
 chmod 664 "$WP_DIR/.htaccess"
 

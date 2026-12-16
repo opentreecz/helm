@@ -77,9 +77,8 @@ services:
       - "${UI_BIND_ADDRESS:-}${HOST_PORT_UI:-51821}:${UI_PORT:-51821}/tcp"
     volumes:
       - ${DATA_VOLUME:-etc_wireguard}:/etc/wireguard
-    network_mode: ${NETWORK_MODE:-bridge}
     dns: ${DNS_SERVER:-}
-    runtime: ${RUNTIME:-runc}
+    runtime: ${RUNTIME:-}
     user: ${RUN_AS_USER:-}
     read_only: ${READ_ONLY:-false}
     # Chart default securityContext is privileged: true; caps/sysctls match upstream compose

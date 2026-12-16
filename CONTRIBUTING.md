@@ -74,8 +74,13 @@ Install the following tools before working with this repository:
 
 1. Edit the relevant files under `charts/<chart-name>/`.
 2. Update `README.md` if any values changed.
-3. Run `make lint` / `helm lint` + `helm unittest` locally before pushing.
-4. You do **not** need to bump `version` — the release workflow handles it
+3. Keep the Docker Compose equivalent in `docker-compose/<chart-name>/` in
+   sync: add new values to `compose.yaml` and `.env.example` (or to the
+   *Not applicable in Compose* list for Kubernetes-only keys), then run
+   `docker compose config -q` there (see
+   [docker-compose/README.md](./docker-compose/README.md)).
+4. Run `make lint` / `helm lint` + `helm unittest` locally before pushing.
+5. You do **not** need to bump `version` — the release workflow handles it
    automatically (see [Versioning policy](#versioning-policy)).
 
 ---

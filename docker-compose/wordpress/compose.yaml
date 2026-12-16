@@ -9,60 +9,222 @@
 # First run: wordpress-base copies core files, writes wp-config.php (random salts) and .htaccess;
 #   wordpress-init (WP-CLI) installs/configures WordPress when WP_INIT=true. With WP_INIT=false
 #   (chart default) finish the setup with the web installer.
-# Cache: COMPOSE_PROFILES=redis (or valkey) + WP_REDIS_HOST + WP_PLUGINS=redis-cache.
-# Not reproduced: Ingress, HTTPRoute, HPA, PDB, ServiceAccount, ServiceMonitor, Grafana dashboard,
-#   helm tests, metrics (SlyMetrics plugin, Apache exporter), memcached (needs PHP extension),
-#   multisite, users, Composer packages, plugin/theme pruning.
+#
+# Profiles (COMPOSE_PROFILES, comma-separated):
+#   mariadb            bundled database (mariadb.enabled, on in .env.example); omit for an external DB
+#   redis | valkey     object cache + CACHE_BACKEND=redis|valkey + WP_PLUGINS=redis-cache
+#   memcached          object cache + CACHE_BACKEND=memcached + WP_PLUGINS=memcached
+#                      (wordpress-memcached-ext builds the PHP extension at runtime as root)
+#   metrics-apache     Apache exporter (metrics.apache.*), also set METRICS_APACHE_ENABLED=true
+#   metrics-mariadb    mysqld exporter (mariadb.metrics.*)
+#   metrics-redis      redis_exporter for redis or valkey (redis/valkey.metrics.*)
+#   metrics-memcached  memcached exporter (memcached.metrics.*)
+# Kubernetes-only settings are listed at the end of .env.example.
 # Docs: https://hub.docker.com/_/wordpress
 #       https://github.com/docker-library/wordpress
 #       https://hub.docker.com/_/mariadb
+#       https://make.wordpress.org/cli/handbook/references/config/
 
 name: wordpress
 
+# Shared by wordpress-init and wordpress (wp-cli loads the same wp-config.php)
 x-wordpress-env: &wordpress-env
+  # Official image variables (wp-config-docker.php); *_FILE variants take precedence
   WORDPRESS_DB_HOST: ${WORDPRESS_DB_HOST:-mariadb:3306}
-  WORDPRESS_DB_NAME: ${MARIADB_DATABASE:-wordpress}
-  WORDPRESS_DB_USER: ${MARIADB_USER:-wordpress}
-  WORDPRESS_DB_PASSWORD: ${MARIADB_PASSWORD:?Set MARIADB_PASSWORD in .env (openssl rand -hex 32)}
+  WORDPRESS_DB_NAME: ${WORDPRESS_DB_NAME:-${MARIADB_DATABASE:-wordpress}}
+  WORDPRESS_DB_USER: ${WORDPRESS_DB_USER:-${MARIADB_USER:-wordpress}}
+  WORDPRESS_DB_PASSWORD: ${WORDPRESS_DB_PASSWORD:-${MARIADB_PASSWORD:-${WORDPRESS_DB_PASSWORD_FILE:?Set MARIADB_PASSWORD (or WORDPRESS_DB_PASSWORD / WORDPRESS_DB_PASSWORD_FILE) in .env}}}
+  WORDPRESS_DB_CHARSET:
+  WORDPRESS_DB_COLLATE:
+  WORDPRESS_DB_HOST_FILE:
+  WORDPRESS_DB_NAME_FILE:
+  WORDPRESS_DB_USER_FILE:
+  WORDPRESS_DB_PASSWORD_FILE:
   WORDPRESS_TABLE_PREFIX: ${WORDPRESS_TABLE_PREFIX:-wp_}
+  WORDPRESS_TABLE_PREFIX_FILE:
   WORDPRESS_DEBUG: ${WORDPRESS_DEBUG:-}
-  WP_REDIS_HOST: ${WP_REDIS_HOST:-}
+  WORDPRESS_AUTH_KEY:
+  WORDPRESS_SECURE_AUTH_KEY:
+  WORDPRESS_LOGGED_IN_KEY:
+  WORDPRESS_NONCE_KEY:
+  WORDPRESS_AUTH_SALT:
+  WORDPRESS_SECURE_AUTH_SALT:
+  WORDPRESS_LOGGED_IN_SALT:
+  WORDPRESS_NONCE_SALT:
+  WORDPRESS_AUTH_KEY_FILE:
+  WORDPRESS_SECURE_AUTH_KEY_FILE:
+  WORDPRESS_LOGGED_IN_KEY_FILE:
+  WORDPRESS_NONCE_KEY_FILE:
+  WORDPRESS_AUTH_SALT_FILE:
+  WORDPRESS_SECURE_AUTH_SALT_FILE:
+  WORDPRESS_LOGGED_IN_SALT_FILE:
+  WORDPRESS_NONCE_SALT_FILE:
+  WORDPRESS_CONFIG_EXTRA_FILE:
+  # Inputs for the generated config below (configExtraInject)
+  WP_URL: ${WORDPRESS_URL:-http://localhost:8080}
+  WP_CONFIG_EXTRA_INJECT: ${WORDPRESS_CONFIG_EXTRA_INJECT:-true}
+  CACHE_BACKEND: ${CACHE_BACKEND:-}
+  CACHE_CREATE_CONFIG: ${CACHE_CREATE_CONFIG:-true}
+  WP_CACHE_KEY_SALT: ${CACHE_KEY_SALT:-}
+  WP_REDIS_HOST: ${WP_REDIS_HOST:-${CACHE_BACKEND:-}}
   WP_REDIS_PORT: ${WP_REDIS_PORT:-6379}
   WP_REDIS_PASSWORD: ${CACHE_PASSWORD:-}
-  WP_CACHE_KEY_SALT: ${CACHE_KEY_SALT:-}
-  # Same as the chart's configExtraInject: user config + WP_HOME/WP_SITEURL + cache constants
+  WP_REDIS_SCALING: ${WP_REDIS_SCALING:-none}
+  WP_REDIS_SERVERS: ${WP_REDIS_SERVERS:-}
+  WP_REDIS_SHARDS: ${WP_REDIS_SHARDS:-}
+  WP_REDIS_SENTINEL: ${WP_REDIS_SENTINEL:-}
+  WP_REDIS_CLUSTER: ${WP_REDIS_CLUSTER:-}
+  MEMCACHED_SERVERS: ${MEMCACHED_SERVERS:-memcached:11211}
+  MEMCACHED_SERVER_GROUPS: ${MEMCACHED_SERVER_GROUPS:-}
+  # Same as the chart's configExtraInject: user config, config-extra.php, WP_HOME/WP_SITEURL and
+  # cache constants for the selected backend (see templates/secret.yaml). "$$" is a literal "$".
   WORDPRESS_CONFIG_EXTRA: |
     ${WORDPRESS_CONFIG_EXTRA:-}
-    define('WP_HOME', '${WORDPRESS_URL:-http://localhost:8080}');
-    define('WP_SITEURL', '${WORDPRESS_URL:-http://localhost:8080}');
-    if (getenv('WP_REDIS_HOST')) {
-      if (!defined('WP_CACHE')) { define('WP_CACHE', true); }
-      define('WP_REDIS_HOST', getenv('WP_REDIS_HOST'));
-      define('WP_REDIS_PORT', (int) getenv('WP_REDIS_PORT'));
-      if (getenv('WP_REDIS_PASSWORD')) { define('WP_REDIS_PASSWORD', getenv('WP_REDIS_PASSWORD')); }
-      if (getenv('WP_CACHE_KEY_SALT')) { define('WP_CACHE_KEY_SALT', getenv('WP_CACHE_KEY_SALT')); }
+    if (is_file('/configfiles/config-extra.php')) { require_once '/configfiles/config-extra.php'; }
+    if (getenv('WP_CONFIG_EXTRA_INJECT') !== 'false') {
+      $$wpc_env = function ($$n) { $$v = getenv($$n); return $$v === false ? '' : (string) $$v; };
+      $$wpc_list = function ($$n) use ($$wpc_env) { return preg_split('/[\s,]+/', $$wpc_env($$n), -1, PREG_SPLIT_NO_EMPTY); };
+      $$wpc_url = rtrim($$wpc_env('WP_URL'), '/');
+      if ($$wpc_url !== '' && !preg_match('#^https?://#', $$wpc_url)) { $$wpc_url = 'http://' . $$wpc_url; }
+      if ($$wpc_url !== '' && !defined('WP_HOME')) { define('WP_HOME', $$wpc_url); }
+      if ($$wpc_url !== '' && !defined('WP_SITEURL')) { define('WP_SITEURL', $$wpc_url); }
+      $$wpc_cache = $$wpc_env('CACHE_BACKEND');
+      if ($$wpc_cache !== '' && $$wpc_env('CACHE_CREATE_CONFIG') !== 'false') {
+        if (!defined('WP_CACHE')) { define('WP_CACHE', true); }
+        if ($$wpc_env('WP_CACHE_KEY_SALT') !== '' && !defined('WP_CACHE_KEY_SALT')) { define('WP_CACHE_KEY_SALT', $$wpc_env('WP_CACHE_KEY_SALT')); }
+        if ($$wpc_cache === 'memcached') {
+          $$wpc_groups = json_decode($$wpc_env('MEMCACHED_SERVER_GROUPS'), true);
+          $$GLOBALS['memcached_servers'] = is_array($$wpc_groups) && $$wpc_groups ? $$wpc_groups : array('default' => $$wpc_list('MEMCACHED_SERVERS'));
+        } else {
+          switch ($$wpc_env('WP_REDIS_SCALING') ?: 'none') {
+            case 'replication':
+              define('WP_REDIS_CLIENT', 'predis'); define('WP_REDIS_SERVERS', $$wpc_list('WP_REDIS_SERVERS')); break;
+            case 'sharding':
+              define('WP_REDIS_CLIENT', 'phpredis'); define('WP_REDIS_SHARDS', $$wpc_list('WP_REDIS_SHARDS')); break;
+            case 'sentinel':
+              define('WP_REDIS_CLIENT', 'predis'); define('WP_REDIS_SENTINEL', $$wpc_env('WP_REDIS_SENTINEL'));
+              define('WP_REDIS_SERVERS', $$wpc_list('WP_REDIS_SERVERS')); break;
+            case 'cluster':
+              define('WP_REDIS_CLIENT', 'phpredis'); define('WP_REDIS_CLUSTER', $$wpc_list('WP_REDIS_CLUSTER')); break;
+            default:
+              define('WP_REDIS_HOST', $$wpc_env('WP_REDIS_HOST')); define('WP_REDIS_PORT', (int) $$wpc_env('WP_REDIS_PORT'));
+          }
+          if ($$wpc_env('WP_REDIS_PASSWORD') !== '') { define('WP_REDIS_PASSWORD', $$wpc_env('WP_REDIS_PASSWORD')); }
+        }
+      }
+      unset($$wpc_env, $$wpc_list, $$wpc_url, $$wpc_cache, $$wpc_groups);
     }
+
+# Options used by the WP-CLI init container (wordpress.init.*, plugins, themes, users, ...)
+x-wordpress-init-env: &wordpress-init-env
+  DEBUG: ${WP_INIT_DEBUG:-false}
+  WP_INIT: ${WP_INIT:-false}
+  WP_TITLE: ${WP_TITLE:-}
+  WP_ADMIN_USER: ${WP_ADMIN_USER:-}
+  WP_ADMIN_PASSWORD: ${WP_ADMIN_PASSWORD:-}
+  WP_ADMIN_EMAIL: ${WP_ADMIN_EMAIL:-}
+  WP_ADMIN_USER_FILE:
+  WP_ADMIN_PASSWORD_FILE:
+  WP_ADMIN_EMAIL_FILE:
+  WP_ADMIN_FIRSTNAME: ${WP_ADMIN_FIRSTNAME:-}
+  WP_ADMIN_LASTNAME: ${WP_ADMIN_LASTNAME:-}
+  WP_LOCALE: ${WP_LOCALE:-}
+  WP_PERMALINK_STRUCTURE: ${WP_PERMALINK_STRUCTURE:-postName}
+  WP_MULTISITE_ENABLED: ${WP_MULTISITE_ENABLED:-false}
+  WP_MULTISITE_TITLE: ${WP_MULTISITE_TITLE:-}
+  WP_MULTISITE_SUBDOMAIN: ${WP_MULTISITE_SUBDOMAIN:-false}
+  WP_MULTISITE_PRUNE: ${WP_MULTISITE_PRUNE:-false}
+  WP_MULTISITE_SITES: ${WP_MULTISITE_SITES:-}
+  WP_USERS: ${WP_USERS:-}
+  WP_PLUGINS: ${WP_PLUGINS:-}
+  WP_PLUGINS_ACTIVATE: ${WP_PLUGINS_ACTIVATE:-true}
+  WP_PLUGINS_AUTOUPDATE: ${WP_PLUGINS_AUTOUPDATE:-false}
+  WP_PLUGINS_PRUNE: ${WP_PLUGINS_PRUNE:-false}
+  WP_THEMES: ${WP_THEMES:-}
+  WP_THEMES_AUTOUPDATE: ${WP_THEMES_AUTOUPDATE:-false}
+  WP_THEMES_PRUNE: ${WP_THEMES_PRUNE:-false}
+  WP_THEME_ACTIVE: ${WP_THEME_ACTIVE:-}
+  COMPOSER_REPOSITORIES: ${COMPOSER_REPOSITORIES:-}
+  COMPOSER_HOME: /tmp/.composer
+  WP_INIT_CUSTOM_COMMANDS: ${WP_INIT_CUSTOM_COMMANDS:-}
+  METRICS_WORDPRESS_ENABLED: ${METRICS_WORDPRESS_ENABLED:-false}
+  METRICS_WORDPRESS_INSTALL_PLUGIN: ${METRICS_WORDPRESS_INSTALL_PLUGIN:-true}
+  METRICS_WORDPRESS_PLUGIN_NAME: ${METRICS_WORDPRESS_PLUGIN_NAME:-slymetrics}
+  METRICS_WORDPRESS_NETWORK_ACTIVATE: ${METRICS_WORDPRESS_NETWORK_ACTIVATE:-true}
+  METRICS_WORDPRESS_AUTOUPDATE: ${METRICS_WORDPRESS_AUTOUPDATE:-true}
+  # WP-CLI configuration (https://make.wordpress.org/cli/handbook/references/config/)
+  WP_CLI_CACHE_DIR: ${WP_CLI_CACHE_DIR:-/tmp/wp-cli-cache}
+  WP_CLI_CACHE_EXPIRY:
+  WP_CLI_CACHE_MAX_SIZE:
+  WP_CLI_CONFIG_PATH:
+  WP_CLI_PACKAGES_DIR:
+  WP_CLI_PHP:
+  WP_CLI_PHP_ARGS:
+  WP_CLI_STRICT_ARGS_MODE:
+  WP_CLI_DISABLE_AUTO_CHECK_UPDATE: ${WP_CLI_DISABLE_AUTO_CHECK_UPDATE:-true}
+  WP_CLI_AUTO_CHECK_UPDATE_DAYS:
+  WP_CLI_SUPPRESS_GLOBAL_PARAMS:
+  WP_CLI_FORCE_USER_LOGIN:
+  WP_CLI_EARLY_REQUIRE:
+  WP_CLI_REQUIRE:
+  WP_CLI_USER_AGENT:
+  WP_CLI_AUTOCORRECT:
+  WP_CLI_CUSTOM_SHELL:
+  WP_CLI_ALLOW_ROOT:
 
 services:
   mariadb:
+    profiles: ["mariadb"]
     image: ${MARIADB_IMAGE:-docker.io/mariadb}:${MARIADB_IMAGE_TAG:-12.2.2-noble@sha256:e16f61b8f6ed25111adbb1c5c19bbc2904efc8ed14029999af0cbe1c7ae18bf1}
     container_name: wordpress-mariadb
-    pull_policy: missing
+    pull_policy: ${MARIADB_IMAGE_PULL_POLICY:-missing}
     restart: unless-stopped
-    user: "999:999"
+    user: "${MARIADB_RUN_AS_USER:-999}:${MARIADB_RUN_AS_GROUP:-999}"
+    read_only: ${MARIADB_READ_ONLY_ROOT_FILESYSTEM:-false}
+    command: ${MARIADB_COMMAND:-mariadbd} ${MARIADB_EXTRA_ARGS:-}
+    env_file:
+      - path: ${MARIADB_EXTRA_ENV_FILE:-./config/mariadb/extra.env}
+        required: false
     environment:
-      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Set MARIADB_ROOT_PASSWORD in .env (openssl rand -hex 32)}
+      # The image refuses to start unless one of the root password options is set
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-}
+      MARIADB_ROOT_PASSWORD_HASH:
+      MARIADB_ROOT_PASSWORD_FILE:
+      MARIADB_ALLOW_EMPTY_ROOT_PASSWORD:
+      MARIADB_RANDOM_ROOT_PASSWORD:
+      MARIADB_ROOT_HOST:
+      MARIADB_ROOT_HOST_FILE:
       MARIADB_DATABASE: ${MARIADB_DATABASE:-wordpress}
       MARIADB_USER: ${MARIADB_USER:-wordpress}
-      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?Set MARIADB_PASSWORD in .env (openssl rand -hex 32)}
+      MARIADB_USER_HOST:
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-}
+      MARIADB_PASSWORD_HASH:
+      MARIADB_PASSWORD_FILE:
+      MARIADB_MYSQL_LOCALHOST_USER:
+      MARIADB_MYSQL_LOCALHOST_GRANTS:
+      MARIADB_HEALTHCHECK_GRANTS:
+      MARIADB_INITDB_SKIP_TZINFO:
+      MARIADB_AUTO_UPGRADE:
+      MARIADB_DISABLE_UPGRADE_BACKUP:
+      MARIADB_REPLICATION_USER:
+      MARIADB_REPLICATION_PASSWORD:
+      MARIADB_REPLICATION_PASSWORD_HASH:
+      MARIADB_REPLICATION_PASSWORD_FILE:
+      MARIADB_MASTER_HOST:
+      MARIADB_MASTER_PORT:
     volumes:
-      - mariadb-data:/var/lib/mysql
+      - ${MARIADB_DATA:-mariadb-data}:/var/lib/mysql
+      - ${MARIADB_CONFIG_DIR:-./config/mariadb/conf.d}:/etc/mysql/conf.d:ro
+      - ${MARIADB_INITDB_DIR:-./config/mariadb/initdb.d}:/docker-entrypoint-initdb.d:ro
+      - ${SECRETS_DIR:-./config/secrets}:/run/secrets:ro
     healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
+      test: ["CMD-SHELL", "healthcheck.sh --connect --innodb_initialized ${MARIADB_HEALTHCHECK_EXTRA_ARGS:-}"]
+      disable: ${MARIADB_HEALTHCHECK_DISABLE:-false}
+      interval: ${MARIADB_HEALTHCHECK_INTERVAL:-10s}
+      timeout: ${MARIADB_HEALTHCHECK_TIMEOUT:-1s}
+      retries: ${MARIADB_HEALTHCHECK_RETRIES:-3}
+      start_period: ${MARIADB_HEALTHCHECK_START_PERIOD:-30s}
+      start_interval: ${MARIADB_HEALTHCHECK_START_INTERVAL:-5s}
     cap_drop:
       - ALL
     security_opt:
@@ -70,23 +232,107 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "${MARIADB_CPU_LIMIT:-0}"
           memory: ${MARIADB_MEMORY_LIMIT:-1g}
+        reservations:
+          cpus: "${MARIADB_CPU_REQUEST:-0}"
+          memory: ${MARIADB_MEMORY_REQUEST:-0}
+
+  # Creates the 'exporter' DB user for mysqld-exporter (mariadb.metrics; needs the root password)
+  mariadb-exporter-user:
+    profiles: ["metrics-mariadb"]
+    image: ${MARIADB_IMAGE:-docker.io/mariadb}:${MARIADB_IMAGE_TAG:-12.2.2-noble@sha256:e16f61b8f6ed25111adbb1c5c19bbc2904efc8ed14029999af0cbe1c7ae18bf1}
+    container_name: wordpress-mariadb-exporter-user
+    pull_policy: ${MARIADB_IMAGE_PULL_POLICY:-missing}
+    restart: "no"
+    user: "${MARIADB_RUN_AS_USER:-999}:${MARIADB_RUN_AS_GROUP:-999}"
+    read_only: true
+    entrypoint: ["bash", "-ec"]
+    command:
+      - |
+        [ -n "$${MYSQLD_EXPORTER_PASSWORD}" ] || { echo "ERROR: set MYSQLD_EXPORTER_PASSWORD"; exit 1; }
+        [ -n "$${MYSQL_PWD}" ] || { echo "ERROR: set MARIADB_ROOT_PASSWORD"; exit 1; }
+        mariadb -h "$${DB_HOST}" -P "$${DB_PORT}" -uroot <<SQL
+        CREATE USER IF NOT EXISTS 'exporter'@'%' IDENTIFIED BY '$${MYSQLD_EXPORTER_PASSWORD}' WITH MAX_USER_CONNECTIONS 3;
+        ALTER USER 'exporter'@'%' IDENTIFIED BY '$${MYSQLD_EXPORTER_PASSWORD}' WITH MAX_USER_CONNECTIONS 3;
+        GRANT PROCESS, REPLICATION CLIENT, SLAVE MONITOR, SELECT ON *.* TO 'exporter'@'%';
+        SQL
+        echo "Exporter user ready."
+    environment:
+      DB_HOST: ${MYSQLD_EXPORTER_DB_HOST:-mariadb}
+      DB_PORT: ${MYSQLD_EXPORTER_DB_PORT:-3306}
+      MYSQL_PWD: ${MARIADB_ROOT_PASSWORD:-}
+      MYSQLD_EXPORTER_PASSWORD: ${MYSQLD_EXPORTER_PASSWORD:-}
+    depends_on:
+      mariadb:
+        condition: service_healthy
+        required: false
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  mysqld-exporter:
+    profiles: ["metrics-mariadb"]
+    image: ${MYSQLD_EXPORTER_IMAGE:-docker.io/prom/mysqld-exporter}:${MYSQLD_EXPORTER_IMAGE_TAG:-v0.18.0@sha256:2598c0571f383708e19016d119bb45c06128a9ebc962c9f49483278ac5a94c41}
+    container_name: wordpress-mysqld-exporter
+    pull_policy: ${MYSQLD_EXPORTER_IMAGE_PULL_POLICY:-missing}
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    command: >-
+      --mysqld.username=exporter
+      --mysqld.address=${MYSQLD_EXPORTER_DB_HOST:-mariadb}:${MYSQLD_EXPORTER_DB_PORT:-3306}
+      ${MYSQLD_EXPORTER_EXTRA_ARGS:-}
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: ${MYSQLD_EXPORTER_PASSWORD:-}
+    ports:
+      - "${MYSQLD_EXPORTER_HOST_PORT:-127.0.0.1:9104}:9104"
+    depends_on:
+      mariadb-exporter-user:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9104/"]
+      disable: ${MYSQLD_EXPORTER_HEALTHCHECK_DISABLE:-false}
+      interval: ${MYSQLD_EXPORTER_HEALTHCHECK_INTERVAL:-10s}
+      timeout: ${MYSQLD_EXPORTER_HEALTHCHECK_TIMEOUT:-5s}
+      retries: ${MYSQLD_EXPORTER_HEALTHCHECK_RETRIES:-3}
+      start_period: ${MYSQLD_EXPORTER_HEALTHCHECK_START_PERIOD:-30s}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "${MYSQLD_EXPORTER_CPU_LIMIT:-0}"
+          memory: ${MYSQLD_EXPORTER_MEMORY_LIMIT:-0}
+        reservations:
+          cpus: "${MYSQLD_EXPORTER_CPU_REQUEST:-0}"
+          memory: ${MYSQLD_EXPORTER_MEMORY_REQUEST:-0}
 
   # Init container 1: core files, wp-config.php, MU-plugins, .htaccess
   wordpress-base:
     image: ${IMAGE:-docker.io/wordpress}:${IMAGE_TAG:-6.9.4-php8.3-apache}
     container_name: wordpress-base
-    pull_policy: missing
+    pull_policy: ${IMAGE_PULL_POLICY:-missing}
     restart: "no"
-    user: "33:33"
-    read_only: true
+    user: "${RUN_AS_USER:-33}:${RUN_AS_GROUP:-33}"
+    read_only: ${READ_ONLY_ROOT_FILESYSTEM:-true}
     entrypoint: ["bash", "/scripts/base.sh"]
+    environment:
+      DEBUG: ${WP_INIT_DEBUG:-false}
+      WP_INIT: ${WP_INIT:-false}
+      WP_MULTISITE_ENABLED: ${WP_MULTISITE_ENABLED:-false}
+      WP_MULTISITE_SUBDOMAIN: ${WP_MULTISITE_SUBDOMAIN:-false}
+      METRICS_APACHE_ENABLED: ${METRICS_APACHE_ENABLED:-false}
+      METRICS_APACHE_CREATE_CONFIG: ${METRICS_APACHE_CREATE_CONFIG:-true}
     volumes:
-      - wordpress-data:/var/www/html
+      - ${WORDPRESS_DATA:-wordpress-data}:/var/www/html
       - ./config/scripts:/scripts:ro
-      - ./config/htaccess:/configfiles/htaccess:ro
-      - ./config/wordpress-rewrite-rules.txt:/configfiles/wordpress-rewrite-rules.txt:ro
-      - ./config/mu-plugins:/mu-plugins:ro
+      - ${HTACCESS_FILE:-./config/htaccess}:/configfiles/htaccess:ro
+      - ./config/rewrite-rules:/configfiles/rewrite-rules:ro
+      - ${MU_PLUGINS_DIR:-./config/mu-plugins}:/mu-plugins:ro
     tmpfs:
       - /tmp
     cap_drop:
@@ -98,37 +344,34 @@ services:
   wordpress-init:
     image: ${INIT_IMAGE:-docker.io/wordpress}:${INIT_IMAGE_TAG:-cli-2.12.0-php8.3}
     container_name: wordpress-init
-    pull_policy: missing
+    pull_policy: ${INIT_IMAGE_PULL_POLICY:-missing}
     restart: "no"
-    user: "33:33"
-    read_only: true
+    user: "${RUN_AS_USER:-33}:${RUN_AS_GROUP:-33}"
+    read_only: ${READ_ONLY_ROOT_FILESYSTEM:-true}
     entrypoint: ["bash", "/scripts/init.sh"]
+    env_file:
+      - path: ${EXTRA_ENV_FILE:-./config/wordpress/extra.env}
+        required: false
     environment:
-      <<: *wordpress-env
-      WP_CLI_CACHE_DIR: /tmp/wp-cli-cache
-      WP_INIT: ${WP_INIT:-false}
-      WP_URL: ${WORDPRESS_URL:-http://localhost:8080}
-      WP_TITLE: ${WP_TITLE:-}
-      WP_ADMIN_USER: ${WP_ADMIN_USER:-}
-      WP_ADMIN_PASSWORD: ${WP_ADMIN_PASSWORD:-}
-      WP_ADMIN_EMAIL: ${WP_ADMIN_EMAIL:-}
-      WP_ADMIN_FIRSTNAME: ${WP_ADMIN_FIRSTNAME:-}
-      WP_ADMIN_LASTNAME: ${WP_ADMIN_LASTNAME:-}
-      WP_LOCALE: ${WP_LOCALE:-}
-      WP_PERMALINK_STRUCTURE: ${WP_PERMALINK_STRUCTURE:-postName}
-      WP_PLUGINS: ${WP_PLUGINS:-}
-      WP_PLUGINS_ACTIVATE: ${WP_PLUGINS_ACTIVATE:-true}
-      WP_THEMES: ${WP_THEMES:-}
-      WP_THEME_ACTIVE: ${WP_THEME_ACTIVE:-}
+      <<: [*wordpress-env, *wordpress-init-env]
     volumes:
-      - wordpress-data:/var/www/html
+      - ${WORDPRESS_DATA:-wordpress-data}:/var/www/html
       - ./config/scripts:/scripts:ro
-      - ./config/scripts/custom-init.sh:/custom-init.sh:ro
+      - ${CUSTOM_INIT_SCRIPT:-./config/scripts/custom-init.sh}:/custom-init.sh:ro
+      - ${WORDPRESS_CONFIG_EXTRA_PHP:-./config/wordpress/config-extra.php}:/configfiles/config-extra.php:ro
+      - ${SECRETS_DIR:-./config/secrets}:/run/secrets:ro
     tmpfs:
       - /tmp
     depends_on:
       mariadb:
         condition: service_healthy
+        required: false
+      redis:
+        condition: service_healthy
+        required: false
+      valkey:
+        condition: service_healthy
+        required: false
       wordpress-base:
         condition: service_completed_successfully
     cap_drop:
@@ -136,38 +379,108 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Init container 3 (profile memcached): memcache/memcached PHP extensions + object-cache.php
+  # drop-in, like the chart's memcached-bootstrap. Runs as root with apt/pecl (needs internet).
+  wordpress-memcached-ext:
+    profiles: ["memcached"]
+    image: ${IMAGE:-docker.io/wordpress}:${IMAGE_TAG:-6.9.4-php8.3-apache}
+    container_name: wordpress-memcached-ext
+    pull_policy: ${IMAGE_PULL_POLICY:-missing}
+    restart: "no"
+    user: "0:0"
+    entrypoint: ["sh", "/scripts/memcached-ext.sh"]
+    environment:
+      DEBUG: ${WP_INIT_DEBUG:-false}
+      RUN_AS_USER: ${RUN_AS_USER:-33}
+      RUN_AS_GROUP: ${RUN_AS_GROUP:-33}
+    volumes:
+      - ${WORDPRESS_DATA:-wordpress-data}:/var/www/html
+      - php-ext:/opt/php-ext
+      - ./config/scripts:/scripts:ro
+    depends_on:
+      wordpress-init:
+        condition: service_completed_successfully
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+
   wordpress:
     image: ${IMAGE:-docker.io/wordpress}:${IMAGE_TAG:-6.9.4-php8.3-apache}
     container_name: wordpress
-    pull_policy: missing
+    pull_policy: ${IMAGE_PULL_POLICY:-missing}
     restart: unless-stopped
-    user: "33:33"
-    read_only: true
+    user: "${RUN_AS_USER:-33}:${RUN_AS_GROUP:-33}"
+    read_only: ${READ_ONLY_ROOT_FILESYSTEM:-true}
+    entrypoint: ${WORDPRESS_ENTRYPOINT:-docker-entrypoint.sh}
+    command: ${WORDPRESS_COMMAND:-apache2-foreground} ${WORDPRESS_ARGS:-}
+    env_file:
+      - path: ${EXTRA_ENV_FILE:-./config/wordpress/extra.env}
+        required: false
     environment:
       <<: *wordpress-env
       APACHE_SERVER_NAME: ${APACHE_SERVER_NAME:-localhost}
+      APACHE_HTTP_PORT: ${CONTAINER_HTTP_PORT:-8080}
+      APACHE_RUN_USER:
+      APACHE_RUN_GROUP:
+      METRICS_APACHE_ENABLED: ${METRICS_APACHE_ENABLED:-false}
+      METRICS_APACHE_CREATE_CONFIG: ${METRICS_APACHE_CREATE_CONFIG:-true}
+      SLYMETRICS_BEARER_TOKEN:
+      SLYMETRICS_ENCRYPTION_KEY:
+      # Loads the memcached extensions from the php-ext volume (no-op while it is empty)
+      PHP_INI_SCAN_DIR: ${WORDPRESS_PHP_INI_SCAN_DIR:-/usr/local/etc/php/conf.d:/opt/php-ext/conf.d}
+      LD_LIBRARY_PATH: ${WORDPRESS_LD_LIBRARY_PATH:-/opt/php-ext/lib}
     ports:
-      - "${HOST_PORT:-8080}:8080"
+      - "${HOST_PORT:-8080}:${CONTAINER_HTTP_PORT:-8080}"
+      # Only useful with a custom TLS site config (APACHE_SITE_CONFIG_FILE)
+      - "${HOST_HTTPS_PORT:-127.0.0.1:8443}:${CONTAINER_HTTPS_PORT:-8443}"
+      # apache-exporter shares this network namespace (profile metrics-apache)
+      - "${APACHE_EXPORTER_HOST_PORT:-127.0.0.1:9117}:9117"
     volumes:
-      - wordpress-data:/var/www/html
-      - ./config/apache/000-default.conf:/etc/apache2/sites-enabled/000-default.conf:ro
+      - ${WORDPRESS_DATA:-wordpress-data}:/var/www/html
+      - php-ext:/opt/php-ext:ro
+      - ${APACHE_SITE_CONFIG_FILE:-./config/apache/000-default.conf}:/etc/apache2/sites-enabled/000-default.conf:ro
       - ./config/apache/00-servername-global.conf:/etc/apache2/conf-enabled/00-servername-global.conf:ro
-      - ./config/apache/ports.conf:/etc/apache2/ports.conf:ro
-      - ./config/php/custom.ini:/usr/local/etc/php/conf.d/custom.ini:ro
+      - ${APACHE_PORTS_CONFIG_FILE:-./config/apache/ports.conf}:/etc/apache2/ports.conf:ro
+      - ${PHP_CONFIG_FILE:-./config/php/custom.ini}:/usr/local/etc/php/conf.d/custom.ini:ro
+      - ${WORDPRESS_CONFIG_EXTRA_PHP:-./config/wordpress/config-extra.php}:/configfiles/config-extra.php:ro
+      - ${SECRETS_DIR:-./config/secrets}:/run/secrets:ro
     tmpfs:
       - /tmp
       - /var/run
     depends_on:
       mariadb:
         condition: service_healthy
+        required: false
+      redis:
+        condition: service_healthy
+        required: false
+      valkey:
+        condition: service_healthy
+        required: false
+      memcached:
+        condition: service_started
+        required: false
       wordpress-init:
         condition: service_completed_successfully
+      wordpress-memcached-ext:
+        condition: service_completed_successfully
+        required: false
+    # Liveness timings; start_period covers the startup probe (10 x 30 checks)
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/wp-login.php"]
-      interval: 20s
-      timeout: 5s
-      retries: 3
-      start_period: 60s
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:${CONTAINER_HTTP_PORT:-8080}/wp-login.php"]
+      disable: ${HEALTHCHECK_DISABLE:-false}
+      interval: ${HEALTHCHECK_INTERVAL:-20s}
+      timeout: ${HEALTHCHECK_TIMEOUT:-5s}
+      retries: ${HEALTHCHECK_RETRIES:-3}
+      start_period: ${HEALTHCHECK_START_PERIOD:-300s}
+      start_interval: ${HEALTHCHECK_START_INTERVAL:-10s}
     cap_drop:
       - ALL
     security_opt:
@@ -175,26 +488,83 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "${CPU_LIMIT:-0}"
           memory: ${MEMORY_LIMIT:-1g}
+        reservations:
+          cpus: "${CPU_REQUEST:-0}"
+          memory: ${MEMORY_REQUEST:-0}
 
-  # Optional object cache (profile "redis"); set WP_REDIS_HOST=redis
+  # Apache exporter (metrics.apache.*); scrapes /server-status inside the wordpress container
+  apache-exporter:
+    profiles: ["metrics-apache"]
+    image: ${APACHE_EXPORTER_IMAGE:-docker.io/lusotycoon/apache-exporter}:${APACHE_EXPORTER_IMAGE_TAG:-v1.0.12@sha256:8bc1ba9d573058b101b833414028bff86b6f83be6f14b9bf9b568bc933b26e07}
+    container_name: wordpress-apache-exporter
+    pull_policy: ${APACHE_EXPORTER_IMAGE_PULL_POLICY:-missing}
+    restart: unless-stopped
+    user: "1001:1001"
+    read_only: true
+    network_mode: service:wordpress
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        until wget -q -O /dev/null "$${SCRAPE_URI}"; do
+          echo "WordPress not ready yet, waiting..."
+          sleep 10
+        done
+        exec /bin/apache_exporter --scrape_uri "$${SCRAPE_URI}" ${APACHE_EXPORTER_EXTRA_ARGS:-}
+    environment:
+      SCRAPE_URI: http://localhost:${CONTAINER_HTTP_PORT:-8080}/server-status/?auto
+    depends_on:
+      wordpress:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9117/metrics"]
+      disable: ${APACHE_EXPORTER_HEALTHCHECK_DISABLE:-false}
+      interval: ${APACHE_EXPORTER_HEALTHCHECK_INTERVAL:-10s}
+      timeout: ${APACHE_EXPORTER_HEALTHCHECK_TIMEOUT:-10s}
+      retries: ${APACHE_EXPORTER_HEALTHCHECK_RETRIES:-5}
+      start_period: ${APACHE_EXPORTER_HEALTHCHECK_START_PERIOD:-15s}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "${APACHE_EXPORTER_CPU_LIMIT:-0}"
+          memory: ${APACHE_EXPORTER_MEMORY_LIMIT:-0}
+        reservations:
+          cpus: "${APACHE_EXPORTER_CPU_REQUEST:-0}"
+          memory: ${APACHE_EXPORTER_MEMORY_REQUEST:-0}
+
+  # Optional object cache (profile "redis"); set CACHE_BACKEND=redis
   redis:
     profiles: ["redis"]
     image: ${REDIS_IMAGE:-docker.io/redis}:${REDIS_IMAGE_TAG:-8.6.1-trixie}
     container_name: wordpress-redis
-    pull_policy: missing
+    pull_policy: ${REDIS_IMAGE_PULL_POLICY:-missing}
     restart: unless-stopped
-    user: "999:999"
-    command: redis-server --appendonly yes ${CACHE_PASSWORD:+--requirepass ${CACHE_PASSWORD}}
+    user: "${REDIS_RUN_AS_USER:-999}:${REDIS_RUN_AS_GROUP:-999}"
+    read_only: ${REDIS_READ_ONLY_ROOT_FILESYSTEM:-true}
+    command: >-
+      redis-server /usr/local/etc/redis/redis.conf
+      ${CACHE_PASSWORD:+--requirepass ${CACHE_PASSWORD}}
+      ${REDIS_EXTRA_ARGS:-}
     environment:
       REDISCLI_AUTH: ${CACHE_PASSWORD:-}
     volumes:
-      - redis-data:/data
+      - ${REDIS_DATA:-redis-data}:/data
+      - ${REDIS_CONFIG_FILE:-./config/redis/redis.conf}:/usr/local/etc/redis/redis.conf:ro
+    tmpfs:
+      - /tmp
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      test: ["CMD", "redis-cli", "-h", "127.0.0.1", "ping"]
+      disable: ${REDIS_HEALTHCHECK_DISABLE:-false}
+      interval: ${REDIS_HEALTHCHECK_INTERVAL:-10s}
+      timeout: ${REDIS_HEALTHCHECK_TIMEOUT:-5s}
+      retries: ${REDIS_HEALTHCHECK_RETRIES:-6}
+      start_period: ${REDIS_HEALTHCHECK_START_PERIOD:-30s}
+      start_interval: ${REDIS_HEALTHCHECK_START_INTERVAL:-2s}
     cap_drop:
       - ALL
     security_opt:
@@ -202,27 +572,43 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "${REDIS_CPU_LIMIT:-0.1}"
           memory: ${REDIS_MEMORY_LIMIT:-128m}
+        reservations:
+          cpus: "${REDIS_CPU_REQUEST:-0.05}"
+          memory: ${REDIS_MEMORY_REQUEST:-128m}
 
-  # Optional object cache (profile "valkey"); set WP_REDIS_HOST=valkey
+  # Optional object cache (profile "valkey"); set CACHE_BACKEND=valkey
   valkey:
     profiles: ["valkey"]
     image: ${VALKEY_IMAGE:-docker.io/valkey/valkey}:${VALKEY_IMAGE_TAG:-9.0.3-trixie}
     container_name: wordpress-valkey
-    pull_policy: missing
+    pull_policy: ${VALKEY_IMAGE_PULL_POLICY:-missing}
     restart: unless-stopped
-    user: "999:1000"
-    command: valkey-server --appendonly yes ${CACHE_PASSWORD:+--requirepass ${CACHE_PASSWORD}}
+    user: "${VALKEY_RUN_AS_USER:-999}:${VALKEY_RUN_AS_GROUP:-1000}"
+    read_only: ${VALKEY_READ_ONLY_ROOT_FILESYSTEM:-true}
+    command: >-
+      valkey-server
+      --save "${VALKEY_SAVE:-900 1 300 10 60 10000}"
+      --maxmemory-policy ${VALKEY_MAXMEMORY_POLICY:-allkeys-lru}
+      ${VALKEY_MAXMEMORY:+--maxmemory ${VALKEY_MAXMEMORY}}
+      ${CACHE_PASSWORD:+--requirepass ${CACHE_PASSWORD}}
+      ${VALKEY_EXTRA_ARGS:-}
     environment:
       VALKEYCLI_AUTH: ${CACHE_PASSWORD:-}
       REDISCLI_AUTH: ${CACHE_PASSWORD:-}
     volumes:
-      - valkey-data:/data
+      - ${VALKEY_DATA:-valkey-data}:/data
+    tmpfs:
+      - /tmp
     healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      test: ["CMD", "valkey-cli", "-h", "127.0.0.1", "ping"]
+      disable: ${VALKEY_HEALTHCHECK_DISABLE:-false}
+      interval: ${VALKEY_HEALTHCHECK_INTERVAL:-10s}
+      timeout: ${VALKEY_HEALTHCHECK_TIMEOUT:-5s}
+      retries: ${VALKEY_HEALTHCHECK_RETRIES:-3}
+      start_period: ${VALKEY_HEALTHCHECK_START_PERIOD:-20s}
+      start_interval: ${VALKEY_HEALTHCHECK_START_INTERVAL:-2s}
     cap_drop:
       - ALL
     security_opt:
@@ -230,10 +616,120 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "${VALKEY_CPU_LIMIT:-0}"
           memory: ${VALKEY_MEMORY_LIMIT:-64m}
+        reservations:
+          cpus: "${VALKEY_CPU_REQUEST:-0.01}"
+          memory: ${VALKEY_MEMORY_REQUEST:-64m}
+
+  # Optional object cache (profile "memcached"); set CACHE_BACKEND=memcached.
+  # No healthcheck: the image has no client tool.
+  memcached:
+    profiles: ["memcached"]
+    image: ${MEMCACHED_IMAGE:-docker.io/memcached}:${MEMCACHED_IMAGE_TAG:-1.6.41@sha256:27db90ca1d538b8bb8dae861fac9a44b3857c54bd1b3a3bd809a45a7744eaae2}
+    container_name: wordpress-memcached
+    pull_policy: ${MEMCACHED_IMAGE_PULL_POLICY:-missing}
+    restart: unless-stopped
+    user: "${MEMCACHED_RUN_AS_USER:-11211}:${MEMCACHED_RUN_AS_GROUP:-11211}"
+    read_only: ${MEMCACHED_READ_ONLY_ROOT_FILESYSTEM:-false}
+    command: >-
+      memcached
+      -m ${MEMCACHED_CACHE_SIZE_MB:-64}
+      -c ${MEMCACHED_MAX_CONNECTIONS:-1024}
+      ${MEMCACHED_VERBOSITY:-}
+      ${MEMCACHED_EXTRA_ARGS:-}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "${MEMCACHED_CPU_LIMIT:-0}"
+          memory: ${MEMCACHED_MEMORY_LIMIT:-0}
+        reservations:
+          cpus: "${MEMCACHED_CPU_REQUEST:-0}"
+          memory: ${MEMCACHED_MEMORY_REQUEST:-0}
+
+  # redis_exporter for redis or valkey (redis.metrics / valkey.metrics)
+  redis-exporter:
+    profiles: ["metrics-redis"]
+    image: ${REDIS_EXPORTER_IMAGE:-docker.io/oliver006/redis_exporter}:${REDIS_EXPORTER_IMAGE_TAG:-v1.82.0-alpine@sha256:da9e89ee4e755bfa1b6a6b2ed345c2de63ca3976f95c9f1e9538882bc1414cb8}
+    container_name: wordpress-redis-exporter
+    pull_policy: ${REDIS_EXPORTER_IMAGE_PULL_POLICY:-missing}
+    restart: unless-stopped
+    read_only: true
+    command: ${REDIS_EXPORTER_EXTRA_ARGS:-}
+    environment:
+      REDIS_ADDR: redis://${WP_REDIS_HOST:-${CACHE_BACKEND:-redis}}:${WP_REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${CACHE_PASSWORD:-}
+    ports:
+      - "${REDIS_EXPORTER_HOST_PORT:-127.0.0.1:9121}:9121"
+    depends_on:
+      redis:
+        condition: service_healthy
+        required: false
+      valkey:
+        condition: service_healthy
+        required: false
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9121/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "${REDIS_EXPORTER_CPU_LIMIT:-0.1}"
+          memory: ${REDIS_EXPORTER_MEMORY_LIMIT:-64m}
+        reservations:
+          cpus: "${REDIS_EXPORTER_CPU_REQUEST:-0.05}"
+          memory: ${REDIS_EXPORTER_MEMORY_REQUEST:-64m}
+
+  # memcached exporter (memcached.metrics)
+  memcached-exporter:
+    profiles: ["metrics-memcached"]
+    image: ${MEMCACHED_EXPORTER_IMAGE:-docker.io/prom/memcached-exporter}:${MEMCACHED_EXPORTER_IMAGE_TAG:-v0.15.5@sha256:92a6ad5a3d3e2dffc75efd4e18d1470fa5703dd79b6bace53fe11312b634578e}
+    container_name: wordpress-memcached-exporter
+    pull_policy: ${MEMCACHED_EXPORTER_IMAGE_PULL_POLICY:-missing}
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    command: >-
+      --memcached.address=${MEMCACHED_EXPORTER_ADDRESS:-memcached:11211}
+      --web.listen-address=:9150
+      ${MEMCACHED_EXPORTER_EXTRA_ARGS:-}
+    ports:
+      - "${MEMCACHED_EXPORTER_HOST_PORT:-127.0.0.1:9150}:9150"
+    depends_on:
+      memcached:
+        condition: service_started
+        required: false
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9150/metrics"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "${MEMCACHED_EXPORTER_CPU_LIMIT:-0}"
+          memory: ${MEMCACHED_EXPORTER_MEMORY_LIMIT:-64m}
+        reservations:
+          cpus: "${MEMCACHED_EXPORTER_CPU_REQUEST:-0.05}"
+          memory: ${MEMCACHED_EXPORTER_MEMORY_REQUEST:-64m}
 
 volumes:
   wordpress-data:
   mariadb-data:
   redis-data:
   valkey-data:
+  php-ext:

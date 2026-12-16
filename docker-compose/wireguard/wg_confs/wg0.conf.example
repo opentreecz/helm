@@ -1,4 +1,5 @@
 # Client config template (mirrors the wg0.conf Secret rendered by charts/wireguard in client mode).
+# Only used with CLIENT_CONF_DIR=./wg_confs and CLIENT_PRIVATE_KEY unset.
 # Copy to wg0.conf and fill in values from the server's peer config. Do not commit wg0.conf.
 [Interface]
 PrivateKey = <peer private key>
